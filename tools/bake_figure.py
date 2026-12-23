@@ -167,6 +167,10 @@ def build_body():
     parts = ['torso', 'neck', 'legR', 'legL', 'armR', 'armL']
     dist = np.stack([torso(V), neck(V), leg(V, 'R'), leg(V, 'L'), arm(V, 'R'), arm(V, 'L')], 1)
     label = np.argmin(dist, 1)
+    return _weigh(V, F, N, label)
+
+def _weigh(V, F, N, label):
+    n = len(V); x, y, z = V[:, 0], V[:, 1], V[:, 2]
     W = np.zeros((n, len(BONES)))
     # torso + neck
     m = label <= 1
@@ -307,12 +311,16 @@ def head_skin(P):
     d = smin(d, ellipsoid(P, [0, 1.563, .028], [.040, .028, .046]), .026)
     d = smin(d, cone(P, [0, 1.490, -.018], [0, 1.575, -.008], .0415, .040), .018)
     d = smin(d, cone(P, [0, 1.622, .072], [0, 1.592, .086], .0055, .0085), .010)
+    d = smin(d, ellipsoid(P, [0, 1.551, .056], [.015, .012, .015]), .014)
     for s in (-1, 1):
+        d = smin(d, ellipsoid(P, [s * .040, 1.595, .048], [.019, .014, .019]), .018)
+        d = smin(d, ellipsoid(P, [s * .0072, 1.5915, .0795], [.0055, .0048, .0058]), .004)
         d = -smin(-d, ellipsoid(P, [s * .027, 1.618, .092], [.020, .012, .016]), .012)
         d = smin(d, ellipsoid(P, [s * .027, 1.615, .070], [.0135, .0085, .0095]), .005)
         d = smin(d, ellipsoid(P, [s * .071, 1.603, -.012], [.0085, .025, .016]), .006)
-    d = smin(d, ellipsoid(P, [0, 1.5685, .0745], [.019, .0052, .0085]), .005)
-    d = smin(d, ellipsoid(P, [0, 1.5590, .0725], [.016, .0055, .0085]), .005)
+    for s in (-1, 1):
+        d = smin(d, ellipsoid(P, [s * .0055, 1.5678, .0750], [.0125, .0046, .0082]), .004)
+    d = smin(d, ellipsoid(P, [0, 1.5585, .0732], [.0155, .0060, .0090]), .004)
     return d
 
 def hair(P):
@@ -329,27 +337,46 @@ def hair(P):
 
 def build_head():
     fn = lambda P: np.minimum(head_skin(P), hair(P))
-    V, F, N = mesh(fn, [-.10, 1.475, -.19], [.10, 1.755, .11], .0034, smooth_iter=3)
+    V, F, N = mesh(fn, [-.10, 1.475, -.19], [.10, 1.755, .11], .0022, smooth_iter=4)
     x, y, z = V[:, 0], V[:, 1], V[:, 2]; ax = np.abs(x)
     col = np.tile(SKIN, (len(V), 1))
     mix = lambda w, c: col + (A(c) - col) * w[:, None]
     blush = np.exp(-(((ax - .038) / .016) ** 2 + ((y - 1.590) / .012) ** 2)) * (z > .03)
     col = mix(blush * .35, [.86, .47, .43])
-    lips = (1 - smooth(.8, 1.15, np.sqrt((x / .0195) ** 2 + ((y - 1.5638) / .0095) ** 2))) * (z > .06)
-    col = mix(lips * .95, [.70, .34, .34])
-    col = mix((1 - smooth(.0007, .0017, np.abs(y - 1.5638))) * (ax < .018) * (z > .06) * .55, [.40, .18, .18])
-    lid = np.abs(y - (1.6115 + 9.0 * (ax - .027) ** 2))
-    col = mix((1 - smooth(.0010, .0030, lid)) * smooth(.012, .016, ax) * (1 - smooth(.039, .043, ax)) * (z > .055) * .9, [.20, .11, .09])
-    brow = np.abs(y - (1.6360 - 7.0 * (ax - .030) ** 2))
-    col = mix((1 - smooth(.0015, .0042, brow)) * smooth(.008, .014, ax) * (1 - smooth(.044, .050, ax)) * (z > .05) * .75, [.30, .18, .12])
+    front = z > .060
+    u = np.clip(1 - (x / .019) ** 2, 0, 1)
+    top = 1.5642 + .0070 * u - .0018 * np.exp(-(x / .0035) ** 2)
+    low = 1.5636 - .0088 * u
+    lips = smooth(-.0012, .0008, np.minimum(top - y, y - low)) * (ax < .019) * front
+    col = mix(lips * .9, [.72, .36, .36])
+    col = mix(lips * np.exp(-(((x) / .008) ** 2 + ((y - 1.5590) / .0025) ** 2)) * .45, [.86, .54, .52])
+    col = mix((1 - smooth(.0006, .0016, np.abs(y - 1.5640 + .0008 * (x / .019) ** 2))) * (ax < .018) * front * .7, [.42, .17, .18])
+    ex = ax - .027
+    eye = (1 - smooth(.85, 1.1, np.sqrt((ex / .0118) ** 2 + ((y - 1.6148) / .0052) ** 2))) * (z > .064)
+    col = mix(eye * .97, [.84, .80, .78])
+    ir = np.hypot(ex, y - 1.6150)
+    col = mix(eye * (1 - smooth(.0040, .0052, ir)), [.31, .19, .11])
+    col = mix(eye * (1 - smooth(.0015, .0026, ir)), [.04, .025, .02])
+    col = mix(eye * (1 - smooth(.0007, .0016, np.hypot(x - np.sign(x) * .027 - .0014, y - 1.6166))), [.97, .97, .98])
+    arc = np.sqrt(np.clip(1 - (ex / .0135) ** 2, 0, 1))
+    side = (np.abs(ex) < .0135) * (z > .060)
+    col = mix((1 - smooth(.0007, .0019, np.abs(y - (1.6148 + .0052 * arc)))) * side * .9, [.12, .07, .06])
+    col = mix((1 - smooth(.0008, .0022, np.abs(y - (1.6170 + .0075 * arc)))) * side * .35, [.55, .34, .30])
+    col = mix((1 - smooth(.0005, .0014, np.abs(y - (1.6146 - .0052 * arc)))) * side * .4, [.42, .24, .20])
+    brow = np.abs(y - (1.6340 - 6.0 * (ax - .031) ** 2))
+    hairs = .72 + .28 * np.sin(x * 2600 + y * 1400)
+    col = mix((1 - smooth(.0010, .0036, brow)) * smooth(.008, .016, ax) * (1 - smooth(.040, .050, ax)) * (z > .05) * .8 * hairs, [.27, .16, .10])
+    col = col * (1 + .022 * np.sin(x * 910 + y * 530) * np.sin(y * 870 - z * 690))[:, None]
     hr = hair(V) < head_skin(V) + .0012
-    strand = .5 + .5 * np.sin(np.arctan2(x, z - .02) * 46 + y * 90)
+    a = np.arctan2(x, z - .02)
+    strand = .5 + .3 * np.sin(a * 46 + y * 90) + .2 * np.sin(a * 103 - y * 41)
     col = np.where(hr[:, None], A([.175, .095, .062]) + strand[:, None] * A([.055, .034, .022]), col)
     tie = (np.abs(np.linalg.norm(V - A([0, 1.695, -.108]), axis=1) - .030) < .006) & hr
     col = np.where(tie[:, None], A([.31, .89, .76]), col)
     return V, F, N, col
 
 exec(open(os.path.join(HERE, 'bake_extra.py')).read())
+exec(open(os.path.join(HERE, 'mh_body.py'), encoding='utf-8').read())
 
 # ------------------------------------------------------------------ write
 def main():
@@ -380,7 +407,7 @@ def main():
 
     V, F, N, col = build_head()
     common('head', V, F, N, col)
-    hr = hair(V) < head_skin(V) + .0012
+    hr = build_head.hair
     add('head', 'ext', np.round(np.stack([V[:, 0] * 0, np.where(hr, 300, -300), V[:, 0] * 0 + 2000, V[:, 0] * 0 - 500], 1)).astype('<i2'))
 
     for name, builder in (('hand', build_hand), ('foot', build_foot), ('handB', build_hand_bones), ('footB', build_foot_bones), ('skel', build_skeleton)):

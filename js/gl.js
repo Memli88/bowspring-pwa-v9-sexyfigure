@@ -154,9 +154,9 @@ void main(){
  vec3 base=mix(flesh,wear,cloth);
  float act=smoothstep(.1,.8,vK.y);
  float cov=uMusOn*smoothstep(.10,.72,vK.x);
- float fib=smoothstep(-.55,.75,sin(vE.x*760.));
+ float fib=smoothstep(-.8,.95,sin(vE.x*760.));
  vec3 mc=vM*mix(1.,.76+.30*fib,smoothstep(.45,.9,vK.z));
- float k=cov*mix(mix(.26,.93,act),.96,open)*(1.-cloth*mix(.34,.45,open));
+ float k=cov*mix(mix(.14,.80,act),.96,open)*(1.-cloth*mix(.34,.45,open));
  base=mix(base,mc,k);
  float aSkin=mix(uSkin,min(1.,uSkin*1.3+.08),cloth);
  aSkin=max(aSkin,hair*min(1.,uSkin*2.));
@@ -164,10 +164,10 @@ void main(){
  if(open>.5)alpha=mix(mix(.93,1.,cov),.9,cloth);
  vec3 L1=normalize(vec3(.45,.85,.55)),L2=normalize(vec3(-.75,.35,-.45)),L3=normalize(vec3(.1,.4,-.9));
  float hemi=.5+.5*N.y;vec3 amb=mix(vec3(.31,.27,.28),vec3(.66,.68,.74),hemi);
- float ndl=dot(N,L1);float wr=mix(.5,.3,cloth);float d=clamp((ndl+wr)/(1.+wr),0.,1.);
+ float ndl=dot(N,L1);vec3 wr=mix(vec3(.66,.46,.38),vec3(.3),cloth);vec3 d=clamp((ndl+wr)/(1.+wr),0.,1.);
  vec3 col=base*(amb*.62+vec3(1.,.95,.89)*d*.80+vec3(.55,.62,.8)*clamp(dot(N,L2)*.5+.5,0.,1.)*.20);
  col+=base*vec3(1.,.36,.26)*pow(clamp(1.-abs(ndl),0.,1.),2.)*.20*(1.-cloth)*(1.-hair);
- vec3 H=normalize(L1+V);float spec=mix(mix(.07,.12,cloth),.28,hair);
+ vec3 H=normalize(L1+V);float spec=mix(mix(.10,.12,cloth),.30,hair);
  col+=vec3(pow(max(dot(N,H),0.),mix(22.,16.,hair))*spec);
  col+=mix(vec3(1.,.74,.6),vec3(.5,.75,1.),cloth)*(pow(1.-nv,3.)*.16+pow(clamp(dot(N,L3),0.,1.),2.)*.10*(1.-nv));
  col+=mc*k*act*act*.22;

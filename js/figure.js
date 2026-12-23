@@ -38,7 +38,7 @@ const mirrorGeo = (g) => {
   return { ...g, pos: flip(g.pos), nor: flip(g.nor), idx };
 };
 // rigid transforms {q, t} -> dual quaternions
-function toDQ(list, out = new Float32Array(list.length * 8)) {
+export function toDQ(list, out = new Float32Array(list.length * 8)) {
   list.forEach(({ q: r, t }, i) => {
     const o = i * 8;
     out.set([r[0], r[1], r[2], r[3],
@@ -47,7 +47,7 @@ function toDQ(list, out = new Float32Array(list.length * 8)) {
   });
   return out;
 }
-const toeDQ = (te) => {
+export const toeDQ = (te) => {
   const h = [0, -.060, .135], q = Q.axis([1, 0, 0], -te * D2R), r = Q.rot(q, h);
   return toDQ([{ q: [0, 0, 0, 1], t: [0, 0, 0] }, { q, t: V.sub(h, r) }]);
 };
@@ -74,6 +74,7 @@ export class Figure {
     this.ready = fetch(new URL('../assets/figure.bin', import.meta.url)).then((r) => { if (!r.ok) throw new Error('figure.bin ' + r.status); return r.arrayBuffer(); }).then((b) => this._build(parseModel(b)));
   }
   _build(G) {
+    this.G = G;
     const R = this.R;
     const part = (g, o) => ({ g, out: { pos: g.pos.slice(), nor: g.nor.slice() }, key: null, it: { mesh: R.figMesh(g), ...this.mat4(), ...o } });
     const bonePart = (g) => ({ g, out: { pos: g.pos.slice(), nor: g.nor.slice() }, key: null, it: { mesh: R.mesh(g, true), ...this.mat4(), color: [1, 1, 1], vcol: true, spec: .22, shin: 30, wrap: .5, rim: .25, rimCol: [.7, .85, 1] } });

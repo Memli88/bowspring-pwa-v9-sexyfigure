@@ -6,6 +6,7 @@ import { solve, blend, boundsOf } from './skeleton.js';
 import { SHAPES } from './hand.js';
 import { POSES, SEQ, BACK, MUSCLE_FA, BAND_FA, SECTIONS, TERMS, DIGDRAG, SAFETY } from './content.js';
 import { closeupHTML, closeupClick } from './closeup.js';
+import { closeItems } from './palm3d.js';
 
 const $ = (s) => document.querySelector(s), fa = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
 const ease = (t) => t * t * (3 - 2 * t);
@@ -113,6 +114,15 @@ const hud = document.createElement('div'); hud.id = 'hud'; document.body.appendC
 $('#layers').insertAdjacentHTML('beforeend', '<button class="chip" id="bFocus">زوم دست</button>');
 $('#bFocus').onclick = (e) => { A.focus = ((A.focus || 0) + 1) % 4; e.currentTarget.textContent = ['زوم دست', 'زوم پا', 'زوم باندا', 'کل بدن'][A.focus]; };
 const tags = [['مولا', '#59ff8c'], ['اودیانا', '#33f2ff'], ['گلوی باز', '#a894ff']].map(([n, c]) => { const e = document.createElement('div'); e.className = 'btag'; e.textContent = n; e.style.color = c; e.hidden = true; document.body.appendChild(e); return e; });
+const lab = document.createElement('div'); lab.id = 'clab'; lab.hidden = true; lab.innerHTML = '<span>تاکو</span><span>هیرو</span>'; document.body.appendChild(lab);
+['hand', 'foot'].forEach((part) => {
+  const b = document.createElement('button'); b.className = 'chip'; b.dataset.c = part; b.textContent = part === 'hand' ? 'کف دست ۳D' : 'کف پا ۳D'; $('#layers').appendChild(b);
+  b.onclick = () => {
+    A.close = A.close === part ? null : part; lab.hidden = !A.close; document.body.classList.toggle('close', !!A.close);
+    cam.yaw = A.close ? 0 : 38; cam.pit = A.close ? 0 : 14; cam.zoom = 1;
+    document.querySelectorAll('[data-c]').forEach((x) => x.classList.toggle('on', x.dataset.c === A.close));
+  };
+});
 // drawer
 $('#dset').insertAdjacentHTML('beforeend', `<label>مدت <select id="optLen"><option value="15">۱۵ دقیقه</option><option value="full">کامل (حدود ${fa(Math.round((HOLD + TRANS * STEPS.length) / 60))} دقیقه)</option></select></label>`);
 $('#optLen').onchange = (e) => { K = e.target.value === '15' ? (900 - TRANS * STEPS.length) / HOLD : 1; go(0, true); };
@@ -198,7 +208,12 @@ function frame(now) {
   { const nm = V.norm, fw = nm(V.sub(cam.target, eye)), rt = nm(V.cross(fw, [0, 1, 0])), up = V.cross(rt, fw), dt3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], th = Math.tan(cam.fov / 2), cv = renderer.canvas;
     tags.forEach((el, i) => { const p = fig.bandPos && fig.bandNow[i] > .5 ? V.sub(fig.bandPos[i], eye) : null, z = p ? dt3(p, fw) : 0; el.hidden = !(z > .1); if (el.hidden) return;
       el.style.left = ((dt3(p, rt) / (z * th * cv.clientWidth / cv.clientHeight) + 1) / 2 * cv.clientWidth + 34) + 'px'; el.style.top = ((1 - dt3(p, up) / (z * th)) / 2 * cv.clientHeight - 8) + 'px'; }); }
-  renderer.render({ eye, target: cam.target, fov: cam.fov }, o.items, o.sprites, { shadows: true, lightDir: [-.45, -.85, -.55], shadowAlpha: .3, mus: o.mus });
+  if (A.close) {
+    const asp = renderer.canvas.clientWidth / Math.max(1, renderer.canvas.clientHeight), d = (.47 / asp) * .5 / Math.tan(cam.fov / 2) * cam.zoom;
+    const tg = [.025, 1 - d * (A.sheetOpen ? .17 : 0), 0];
+    tags.forEach((el) => el.hidden = true);
+    renderer.render({ eye: [tg[0], tg[1], d], target: tg, fov: cam.fov }, closeItems(fig, A.close, cam.yaw, cam.pit), (o.sprites.clear(), o.sprites), { shadows: false, lightDir: [-.45, -.5, -.75], mus: o.mus });
+  } else renderer.render({ eye, target: cam.target, fov: cam.fov }, o.items, o.sprites, { shadows: true, lightDir: [-.45, -.85, -.55], shadowAlpha: .3, mus: o.mus });
   // breath ring
   const rp = $('#rp'); rp.style.strokeDashoffset = 276.46 * (1 - br.b); $('#rPhase').textContent = br.ph; $('#rCount').textContent = fa(Math.ceil(br.left));
   const bc = br.hold ? '#b9a6ff' : br.ph === 'بازدم' ? '#7aa8ff' : '#4fe3c1'; rp.style.stroke = bc; $('#isDot').style.background = bc;

@@ -60,3 +60,6 @@ svg[hidden]{display:none}
 
 .card.safety{border:1px solid rgba(255,190,90,.45);background:rgba(255,170,60,.10);margin-bottom:8px;line-height:1.9}
 #toast{position:fixed;z-index:30;left:14px;right:14px;top:calc(env(safe-area-inset-top,0px) + 108px);padding:12px 14px;border-radius:14px;background:rgba(40,32,18,.96);border:1px solid rgba(255,190,90,.55);color:#ffe7c2;font-size:13px;line-height:1.9;text-align:center}
+
+#clab{position:fixed;z-index:3;top:calc(var(--st) + 96px);left:12px;right:88px;display:flex;justify-content:space-around;direction:ltr;font-size:15px;font-weight:600;pointer-events:none}
+body.close #hud,body.close .btag{display:none}

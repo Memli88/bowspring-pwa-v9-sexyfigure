@@ -19,3 +19,6 @@
   `node tools/export-rig.mjs > tools/bind.json && python3 tools/bake_figure.py`
 
 بعد از هر تغییر، شماره‌ی `V` را در `sw.js` بالا ببرید تا نسخه‌ی نصب‌شده به‌روز شود.
+
+## مدل بدن
+بدن و سر از مدل پایه‌ی MakeHuman / MPFB2 (مجوز CC0) است. فایل‌های منبع در `tools/mh/` و اتصال آن به استخوان‌بندی در `tools/mh_body.py`.
