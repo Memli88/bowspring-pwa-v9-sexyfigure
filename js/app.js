@@ -5,6 +5,7 @@ import { buildAll, MUSCLE_IDS } from './poses.js';
 import { solve, blend, boundsOf } from './skeleton.js';
 import { SHAPES } from './hand.js';
 import { POSES, SEQ, BACK, MUSCLE_FA, BAND_FA, SECTIONS, TERMS, DIGDRAG, SAFETY } from './content.js';
+import { closeupHTML, closeupClick } from './closeup.js';
 
 const $ = (s) => document.querySelector(s), fa = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
 const ease = (t) => t * t * (3 - 2 * t);
@@ -104,7 +105,8 @@ function panel(force) {
     const m = d.pose.mus, rows = MUSCLE_IDS.map((id) => [id, Math.max(m[id][0], m[id][1]), m[id]]).sort((a, b) => b[1] - a[1]).slice(0, 9);
     h = '<div class="card">' + rows.map(([id, v, rl]) => `<div class="mrow"><span>${MUSCLE_FA[id]}</span><span class="kv">${rl[0] === rl[1] ? fa(Math.round(v * 100)) + '٪' : 'ر ' + fa(Math.round(rl[0] * 100)) + ' · چ ' + fa(Math.round(rl[1] * 100)) + '٪'}</span></div><div class="bar"><i style="width:${Math.round(v * 100)}%"></i></div>`).join('') + '</div>' +
       `<div class="card" style="margin-top:8px"><b>باندا‌ها</b>` + d.pose.band.map((v, i) => `<div class="mrow"><span>${BAND_FA[i]}</span><span class="kv">${fa(Math.round(v * 100))}٪</span></div><div class="bar"><i style="width:${Math.round(v * 100)}%"></i></div>`).join('') + '</div>';
-  } else h = (['R', 'L'].some((k) => S.contact['H' + k]) && !['gluteBridge', 'savasana', 'twistRest'].includes(d.st.id) ? `<div class="card safety">${SAFETY}</div>` : '') + '<div class="card"><ul class="cues">' + (DIGDRAG.includes(d.st.id) ? [...c.cues, 'دیگ–درگ: پنجه را پایین و جلو فشار دهید و هم‌زمان، بدون سُر خوردن، به عقب بکشید.'] : c.cues).map((x) => `<li>${x}</li>`).join('') + `</ul><div class="kv" style="margin-top:6px">ریتم تنفس: <b>${(c.breath || [4, 2, 4]).map(fa).join(' - ')}</b></div></div><div class="card" style="margin-top:8px"><b>اصطلاحات</b>${TERMS.map(([n, t]) => `<p><b>${n}:</b> ${t}</p>`).join('')}</div>`;
+  } else if (A.tab === 'palm') h = closeupHTML();
+  else h = (['R', 'L'].some((k) => S.contact['H' + k]) && !['gluteBridge', 'savasana', 'twistRest'].includes(d.st.id) ? `<div class="card safety">${SAFETY}</div>` : '') + '<div class="card"><ul class="cues">' + (DIGDRAG.includes(d.st.id) ? [...c.cues, 'دیگ–درگ: پنجه را پایین و جلو فشار دهید و هم‌زمان، بدون سُر خوردن، به عقب بکشید.'] : c.cues).map((x) => `<li>${x}</li>`).join('') + `</ul><div class="kv" style="margin-top:6px">ریتم تنفس: <b>${(c.breath || [4, 2, 4]).map(fa).join(' - ')}</b></div></div><div class="card" style="margin-top:8px"><b>اصطلاحات</b>${TERMS.map(([n, t]) => `<p><b>${n}:</b> ${t}</p>`).join('')}</div>`;
   if (force || el.dataset.k !== A.tab + A.idx) { el.innerHTML = h; el.dataset.k = A.tab + A.idx; } else el.innerHTML = h;
 }
 const hud = document.createElement('div'); hud.id = 'hud'; document.body.appendChild(hud);
@@ -135,6 +137,7 @@ function wristNote() {
 }
 $('#bPlay').onclick = () => { if (!A.playing) wristNote(); setPlay(!A.playing); }; $('#bNext').onclick = () => go(A.idx + 1); $('#bPrev').onclick = () => go(A.idx - 1);
 $('#grab').onclick = () => { A.sheetOpen = !A.sheetOpen; $('#sheet').classList.toggle('collapsed', !A.sheetOpen); };
+$('#panel').onclick = (e) => { if (A.tab === 'palm' && closeupClick(e)) { const y = $('#panel').scrollTop; panel(true); $('#panel').scrollTop = y; } };
 $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; A.tab = b.dataset.t; [...$('#tabs').children].forEach((x) => x.classList.toggle('on', x === b)); panel(true); };
 $('#layers').onclick = (e) => {
   const b = e.target.closest('.chip'); if (!b || !b.dataset.l) return; const l = b.dataset.l; A.layers[l] = !A.layers[l]; b.classList.toggle('on', A.layers[l]);

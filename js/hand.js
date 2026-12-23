@@ -18,7 +18,7 @@ export const THUMB = { cmc: [.019, -.005, .026], len: [.038, .030, .025], r: [.0
 //          spread, thumb yaw, thumb pitch, thumb curl, grounded 0..1]
 export const SHAPES = {
   dome: [11, -26, -26, -14, 1.0, 46, -15, -3, 1],   // weight-bearing: pads, knuckles and heel share the load
-  seed: [0, -20, -48, -72, .45, 30, -22, -14, 0],   // soft curl, even tone
+  seed: [3, -18, -42, -62, .5, 20, -10, 0, 0],   // soft curl, even tone
   globe: [2, -14, -32, -46, .9, 44, -34, -8, 0],    // cupped around a ball
   rest: [0, -16, -34, -48, .6, 34, -18, -10, 0],    // relaxed, palm up
   soft: [3, -10, -16, -20, .9, 40, -12, -4, 1],     // palm down, resting on the floor
