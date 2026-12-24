@@ -18,7 +18,14 @@ const PAINT = {
     [.016, .07, .025, .125, .008, 1, 2], [-.004, .05, .02, .112, .0055, 1, 2], [-.028, .112, .016, .122, .0045, 1, 2], [-.032, .06, -.036, .108, .005, 1, 1],
   ],
 };
-const COL = [[.55, .29, .34], [.90, .25, .23], [1, .58, .12]];
+const COL = [[.55, .29, .34], [.90, .25, .23], [1, .58, .12], [.95, .90, .74]];
+const ray = (list, r, x0 = 0, z0 = -.004) => list.flatMap(([mx, mz, tx, tz]) => [[x0, z0, mx, mz, r, 3, 3], [mx, mz, tx, tz, r * .9, 3, 3]]);
+const FINGERS = [[.026, .088, .033, .156], [.006, .092, .008, .168], [-.014, .087, -.018, .16], [-.031, .078, -.039, .138]];
+const TOES = [[.004, .11, .004, .163], [-.012, .106, -.013, .154], [-.025, .10, -.027, .143], [-.036, .092, -.039, .128]];
+const TENDONS = {
+  hand: { under: [...ray(FINGERS, .0019), ...ray([[.046, .05, .07, .076]], .0022)], over: [...ray(FINGERS, .0022), ...ray([[.046, .052, .07, .078]], .0022, .016, 0)] },
+  foot: { under: [...ray(TOES, .0018, 0, -.04), ...ray([[.022, .11, .026, .172]], .0024, .008, -.04)], over: [...ray(TOES, .0021, .002, .0), ...ray([[.022, .11, .027, .174]], .0028, .008, 0), [.022, -.02, .03, .05, .0032, 3, 3]] },
+};
 const g2 = (x, z, cx, cz, sx, sz) => Math.exp(-(((x - cx) / sx) ** 2) - ((z - cz) / sz) ** 2);
 
 function normals(pos, idx) {
@@ -33,10 +40,10 @@ function normals(pos, idx) {
   return n;
 }
 
-function build(g, part, hero) {
+function build(g, part, hero, bindOnly) {
   const hand = part === 'hand', pos = g.pos.slice(), nor = g.nor.slice(), col = g.col.slice();
   const dq = hand ? toDQ(handPose(hero ? [3, -8, -12, -8, .9, 40, -14, -6, 0] : [12, -48, -62, -45, .25, 24, -30, -18, 0])) : toeDQ(hero ? 8 : -38);
-  skin(dq, g.pos, g.nor, g.bi, g.bw, pos, nor);
+  if (!bindOnly) skin(dq, g.pos, g.nor, g.bi, g.bw, pos, nor);
   for (let i = 0; i < pos.length; i += 3) {
     const x = g.pos[i], y = g.pos[i + 1], z = g.pos[i + 2], under = g.nor[i + 1] < -.2 && (hand || y < -.025);
     if (hand) {
@@ -47,8 +54,9 @@ function build(g, part, hero) {
     } else if (hero) {   // lifted arch, higher on the inner side
       pos[i + 1] += .017 * Math.exp(-(((z - .04) / .042) ** 2)) * (.45 + .55 * clamp((x + .03) / .06, 0, 1)) * clamp((-.02 - y) / .04, 0, 1);
     } else pos[i + 1] -= 1.7 * (z - .055) ** 2;   // heel and ball draw toward each other
-    if (!under) continue;
-    for (const [x0, z0, x1, z1, r, t, h] of PAINT[part]) {
+    const over = g.nor[i + 1] > .25;
+    if (!under && !over) continue;
+    for (const [x0, z0, x1, z1, r, t, h] of under ? [...PAINT[part], ...TENDONS[part].under] : TENDONS[part].over) {
       const dx = x1 - x0, dz = z1 - z0, u = clamp(((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz), 0, 1);
       const d = Math.hypot(x - x0 - u * dx, z - z0 - u * dz), w = r * (.55 + .45 * Math.sin(Math.PI * (.12 + .76 * u)));
       if (d > w) continue;
@@ -58,6 +66,9 @@ function build(g, part, hero) {
   }
   return { pos, nor: normals(pos, g.idx), col, idx: g.idx };
 }
+
+// painted and shaped geometry in bind space, for the hands and feet of the main figure
+export const variant = (g, part, hero) => ({ ...g, ...build(g, part, hero, true), mus: null, ext: null });
 
 const cache = {};
 export function closeItems(fig, part, yaw, pit) {

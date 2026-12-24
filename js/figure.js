@@ -4,6 +4,7 @@ import { V, Q, M, D2R, clamp } from './math.js';
 import { sphere, torus, disc, roundedSlab, loft, SpriteBatch } from './gl.js';
 import { BONES, B, bind, frames, boneDQ, skin } from './rig.js';
 import { pose as handPose, SHAPES } from './hand.js';
+import { variant } from './palm3d.js';
 
 export const MUSCLES = ['gmax', 'gmed', 'quad', 'ham', 'add', 'calf', 'tib', 'foot', 'erec', 'mult', 'obl', 'serr', 'lat', 'trap', 'pec',
   'delt', 'tri', 'bic', 'fore', 'cuff', 'rect', 'tva', 'pelv', 'diaph'];
@@ -87,6 +88,25 @@ export class Figure {
     const hb = bind().F[B.head]; this.head0 = { p: hb.p, q: hb.q };
     this.dq = new Float32Array(BONES.length * 8);
   }
+  // hero / taco palm and sole: blend the bind shape, show muscles and tendons when the muscle layer is on
+  _form(p, part, left, w, amt, paint) {
+    const key = `${Math.round(w * 20)}|${amt}|${paint}`;
+    if (p.formKey === key) return;
+    p.formKey = key; p.key = null;
+    if (!p.v) {
+      const base = this.G[part], side = (g) => (left ? mirrorGeo(g) : g);
+      const v = [true, false].map((hero) => variant(base, part, hero));
+      p.v = { base, v, mesh: v.map((g) => this.R.figMesh(side(g))), plain: p.it.mesh };
+    }
+    const { base, v, mesh, plain } = p.v, pos = base.pos.slice(), nor = base.nor.slice();
+    for (let i = 0; i < pos.length; i++) {
+      pos[i] += amt * (v[0].pos[i] * (1 - w) + v[1].pos[i] * w - pos[i]);
+      nor[i] += amt * (v[0].nor[i] * (1 - w) + v[1].nor[i] * w - nor[i]);
+    }
+    const g = { ...base, pos, nor };
+    p.g = left ? mirrorGeo(g) : g; p.src = null;
+    p.it.mesh = paint ? mesh[w > .5 ? 1 : 0] : plain;
+  }
   // skin a part in its own space when `key` (anything describing its shape) has changed
   _deform(p, key, dq, swell, amount, mirror) {
     if (p.key === key) return;
@@ -152,9 +172,13 @@ export class Figure {
         P.head.it.center = hc; fig(P.head, skinA > .002 ? skinA : .96);
       }
       if (layers.bone) { this._deform(P.skel, key, dq); items.push(P.skel.it); }
+      this.formW = (this.formW || 0) + ((ctx.form === 'taco' ? 1 : 0) - (this.formW || 0)) * .08;
       for (const k of ['R', 'L']) {
+        if (showFig) for (const part of ['hand', 'foot']) {   // a planted palm or sole bends less
+          this._form(P[part + k], part, k === 'L', this.formW, S.contact[(part === 'hand' ? 'H' : 'F') + k] ? .45 : 1, musOn);
+        }
         const H = S.H[k], F = S.F[k], left = k === 'L';
-        const sh = H.shape || SHAPES.rest, hkey = sh.map((v) => Math.round(v * 4)).join(), te = Math.round(F.te);
+        const sh = H.shape || SHAPES.rest, hkey = sh.map((v) => Math.round(v * 4)).join(), te = Math.round(F.te - (S.contact['F' + k] ? 0 : 28 * this.formW));
         const handA = this.focus === 1 && !layers.bone && skinA > .002 ? .98 : null;
         if (showFig) {
           const p = P['hand' + k]; this._deform(p, hkey, toDQ(handPose(sh)), null, 0, left); place(p.it, H.wrist, H.qHand, one); fig(p, handA);
@@ -218,7 +242,7 @@ export class Figure {
     }
     // ---------------- ground (top of the mat is exactly y = 0, where hands and feet stand) ----------------
     place(this.glow, [0, -.014, 0], ID, one); place(this.mat, [0, -.006, 0], ID, one); place(this.matEdge, [0, -.0048, 0], ID, one);
-    items.unshift(this.mat, this.matEdge, this.glow);
+    if (!ctx.under) items.unshift(this.mat, this.matEdge, this.glow);
     let bi = 0; const blob = (p, r) => { if (bi >= this.blobs.length) return; const it = this.blobs[bi++]; place(it, [p[0], .0008, p[2]], ID, [r, 1, r]); it.alpha = .15; items.splice(3, 0, it); };
     for (const k of ['R', 'L']) {
       if (S.contact['H' + k]) { const q = S.H[k].qHand; for (const z of [.02, .13]) blob(V.add(S.H[k].wrist, Q.rot(q, [0, 0, z])), .045); }

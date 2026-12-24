@@ -7,6 +7,7 @@ import { SHAPES } from './hand.js';
 import { POSES, SEQ, BACK, MUSCLE_FA, BAND_FA, SECTIONS, TERMS, DIGDRAG, SAFETY } from './content.js';
 import { closeupHTML, closeupClick } from './closeup.js';
 import { closeItems } from './palm3d.js';
+import { between, settle, calm } from './transition.js';
 
 const $ = (s) => document.querySelector(s), fa = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
 const ease = (t) => t * t * (3 - 2 * t);
@@ -23,6 +24,7 @@ function stepData(i) {
   return { st, side, c, pose, hand, foot, props, key };
 }
 const STEPS = SEQ.map((_, i) => stepData(i));
+for (const d of STEPS) d.pose = settle(d.pose);
 const TRANS = 4;
 const HOLD = STEPS.reduce((a, d) => a + d.c.hold, 0);
 let K = (900 - TRANS * STEPS.length) / HOLD; // پیش‌فرض: دقیقاً ۱۵ دقیقه
@@ -55,7 +57,7 @@ const cam = { yaw: 38, pit: 14, dist: 3, target: [0, .5, 0], fov: .62, zoom: 1, 
   el.addEventListener('pointercancel', (e) => ptr.delete(e.pointerId));
   el.addEventListener('pointermove', (e) => {
     if (!ptr.has(e.pointerId)) return; const p = ptr.get(e.pointerId);
-    if (ptr.size === 1) { cam.yaw -= (e.clientX - p[0]) * .45; cam.pit = clamp(cam.pit + (e.clientY - p[1]) * .3, -5, 80); }
+    if (ptr.size === 1) { cam.yaw -= (e.clientX - p[0]) * .45; cam.pit = clamp(cam.pit + (e.clientY - p[1]) * .3, A.under ? -80 : -5, 80); }
     else if (ptr.size === 2) { const o = [...ptr.entries()].find(([id]) => id !== e.pointerId)[1]; const d0 = Math.hypot(p[0] - o[0], p[1] - o[1]), d1 = Math.hypot(e.clientX - o[0], e.clientY - o[1]); cam.zoom = clamp(cam.zoom * d0 / Math.max(d1, 1), .5, 1.8); }
     ptr.set(e.pointerId, [e.clientX, e.clientY]);
   });
@@ -63,7 +65,7 @@ const cam = { yaw: 38, pit: 14, dist: 3, target: [0, .5, 0], fov: .62, zoom: 1, 
 // ---------------- timeline ----------------
 function currentPose(now) {
   const s = STEPS[A.idx], prev = A.idx > 0 ? STEPS[A.idx - 1] : s;
-  if (A.t < TRANS && A.idx > 0 || (A.idx === 0 && A.t < 1.5)) { const k = A.idx === 0 ? 1 : ease(clamp(A.t / TRANS, 0, 1)); return blend(prev.pose, s.pose, k); }
+  if (A.t < TRANS && A.idx > 0 || (A.idx === 0 && A.t < 1.5)) { return A.idx === 0 ? s.pose : between(prev.pose, s.pose, clamp(A.t / TRANS, 0, 1), A.idx); }
   return s.pose;
 }
 function breathAt(s, tt) {
@@ -123,6 +125,8 @@ const lab = document.createElement('div'); lab.id = 'clab'; lab.hidden = true; l
     document.querySelectorAll('[data-c]').forEach((x) => x.classList.toggle('on', x.dataset.c === A.close));
   };
 });
+const ub = document.createElement('button'); ub.className = 'chip'; ub.textContent = 'از زیر'; $('#layers').appendChild(ub);
+ub.onclick = () => { A.under = !A.under; ub.classList.toggle('on', A.under); cam.pit = A.under ? -60 : 14; };
 // drawer
 $('#dset').insertAdjacentHTML('beforeend', `<label>مدت <select id="optLen"><option value="15">۱۵ دقیقه</option><option value="full">کامل (حدود ${fa(Math.round((HOLD + TRANS * STEPS.length) / 60))} دقیقه)</option></select></label>`);
 $('#optLen').onchange = (e) => { K = e.target.value === '15' ? (900 - TRANS * STEPS.length) / HOLD : 1; go(0, true); };
@@ -176,7 +180,7 @@ function frame(now) {
     A.t += dt; clock += dt;
     if (A.t >= stepDur(A.idx)) { if (A.idx < STEPS.length - 1 && A.auto) go(A.idx + 1); else if (A.idx >= STEPS.length - 1) { setPlay(false); $('#isTxt').textContent = 'پایان'; } else A.t = stepDur(A.idx) - .01; }
   }
-  const d = STEPS[A.idx], P = { ...currentPose(now) }; let S = solve(P); lastSolve = S;
+  const d = STEPS[A.idx], P = { ...currentPose(now) }; let S = calm(solve(P), A.idx, A.t / TRANS); lastSolve = S;
   if (d.st.id === 'wristPrep') {   // slow wrist circles with a soft curl and release of the fingers
     const tt = now / 1000, amp = clamp(A.t - TRANS + 1, 0, 1), dirn = Math.floor(tt / 9) % 2 ? -1 : 1, k = .5 - .5 * Math.cos(tt * 1.3);
     const move = (h, sg) => ({ ...h, wr: h.wr + 38 * amp * Math.sin(tt * 1.7), dev: 18 * amp * sg * dirn * Math.cos(tt * 1.7), sh: h.sh.map((v, i) => v + (SHAPES.seed[i] - v) * k * amp) });
@@ -195,7 +199,7 @@ function frame(now) {
   if (Math.floor(now / 200) !== frame.h) { frame.h = Math.floor(now / 200);
     const top = MUSCLE_IDS.map((id) => { let v = Math.max(...mus[id]); if (fig.dd) v = Math.min(1, v * .7 + .55 * fig.dd.w(id)); return [id, v]; }).sort((a, b) => b[1] - a[1]).slice(0, 4);
     hud.innerHTML = (fig.dd ? `<b>${cyc < 2 ? 'دیگ: پنجه پایین و جلو' : 'درگ: کشش به عقب و بالا'}</b>` : '') + top.map(([id, v]) => `<div>${MUSCLE_FA[id]} ${fa(Math.round(v * 100))}٪<i style="width:${v * 90}px;background:rgb(${actColor(v).map((x) => Math.round(x * 255))})"></i></div>`).join('') + ['گلوی باز', 'اودیانا (دنده‌ها بالا)', 'مولا (کف لگن)'].map((n, i) => `<div style="opacity:${fig.bandNow[2 - i] > .5 ? 1 : .35}">${fig.bandNow[2 - i] > .5 ? '●' : '○'} ${n}</div>`).join(''); }
-  const o = fig.update(S, { layers: A.layers, breath: br.b, t: now / 1000, mus, band, P, props: d.props, hold: br.hold });
+  const o = fig.update(S, { layers: A.layers, breath: br.b, t: now / 1000, mus, band, P, props: d.props, hold: br.hold, form: d.c.back, under: A.under });
   // camera framing
   const b = boundsOf(S), ctr = V.scale(V.add(b.lo, b.hi), .5), ext = V.sub(b.hi, b.lo);
   const asp = renderer.canvas.clientWidth / Math.max(1, renderer.canvas.clientHeight);
