@@ -2,7 +2,7 @@
 // Conventions: Y up, mat along Z, figure faces +Z when standing, figure's RIGHT = -X.
 // Euler: Ry(yaw)Rx(pitch)Rz(roll). pitch>0 = torso tips forward (flexion). Spine angles: pitch(+flex/-ext), roll(+ right), yaw(+ left).
 import { V, Q, D2R } from './math.js';
-import { solve, fitPelvis, mirrorPose, clone, DIM, ARM } from './skeleton.js';
+import { solve, fitPelvis, mirrorPose, clone, DIM, ARM, LEG } from './skeleton.js';
 import { SHAPES } from './hand.js';
 
 export const MUSCLE_IDS = ['gmax', 'gmed', 'quad', 'ham', 'add', 'calf', 'tib', 'foot', 'erec', 'mult', 'obl', 'serr', 'lat', 'trap', 'pec', 'delt', 'tri', 'bic', 'fore', 'cuff', 'rect', 'tva', 'pelv', 'diaph'];
@@ -21,6 +21,7 @@ const arm = (ua, fa, o = {}) => {
   const u = V.norm([-ua[0], ua[1], ua[2]]), f = V.norm([-fa[0], fa[1], fa[2]]), w = V.madd(V.scale(u, DIM.ua), f, DIM.fa), d = V.norm(w);
   let pole = V.sub(u, V.scale(d, V.dot(u, d))); pole = V.len(pole) < .02 ? [0, -.3, -1] : V.norm(pole);
   const palm = o.palm || [0, 0, 1];
+  if (o.sh && o.sh[9] > 0 && !(o.wr <= -15)) o = { ...o, wr: 10 };     // seed hand: wrist long, slightly extended
   return { g: 0, cf: 1, dir: d, ext: Math.min(.996, V.len(w) / ARM), pole, wr: 0, ...o, palm: [-palm[0], palm[1], palm[2]] };
 };
 const soft = () => SHAPES.soft.slice(), rest = () => SHAPES.rest.slice(), globe = () => SHAPES.globe.slice();
@@ -28,6 +29,13 @@ const foot = (k, o) => ({ g: 1, p: [0, 0, 0], o: [0, 0, 0], dir: [0, -1, 0], cf:
 const HERO = { lum: -14, thor: -8, neck: -6, head: -6 };
 const mir = (v) => [-v[0], v[1], v[2]];
 
+// leg that rests on the floor on its side or top: ankle and knee given as world positions
+const legAt = (pel, q, side, ankle, knee, o = {}) => {
+  const hip = V.add(pel, Q.rot(q, [side === 'R' ? -DIM.hipHalf : DIM.hipHalf, 0, 0])), d = V.sub(ankle, hip);
+  return { g: 0, cf: 0, p: [ankle[0], 0, ankle[2]], dir: V.norm(d), ext: Math.min(.996, V.len(d) / LEG), pole: V.norm(V.sub(knee, hip)), ...o };
+};
+const PIGEON = { pel: [0, .16, 0], q: eu(0, 62, 0) };
+const TWIST = { pel: [0, .17, 0], q: comp(['x', 9], ['z', -78], ['y', 180], ['x', -90]) };   // the outer tip lays the chest on the mat
 // RAW poses: only the RIGHT-lead (or symmetric) version is authored.
 const RAW = {
   seedKata: {
@@ -54,6 +62,17 @@ const RAW = {
     sym: true, pel: [0, .50, 0], q: eu(0, 0, 0), sp: SP({ lum: -14, thor: -10, neck: -6, head: -6 }),
     RH: arm([.06, .03, 1], [.06, .03, 1], { palm: [-1, 0, 0], sh: SHAPES.seed.slice() }),
     RF: { p: [-.10, 0, -.40], o: [0, 80, 0], pole: [-.05, -.3, 1] },
+  },
+  // forearm work on all fours (from the reference photos): thumbs up, little-finger side of the seed hand on the mat
+  sphinxArms: {   // elbows and forearms down, elbows a little ahead of the shoulders
+    sym: true, pel: [0, .481, -.10], q: eu(0, 130.6, 0), sp: SP({ lum: -18, thor: -10, neck: -16, head: -10 }),
+    RH: { p: [-.188, 0, .659], o: [0, .5, 90], pole: [0, -.961, .276], sh: SHAPES.fist.slice() },
+    RF: { p: [-.10, 0, -.50], o: [0, 80, 0], pole: [-.05, -.3, 1] },
+  },
+  icePicks: {     // fists dig in, elbows hover a few cm above the mat
+    sym: true, pel: [0, .481, -.10], q: eu(0, 127.2, 0), sp: SP({ lum: -22, thor: -10, neck: -20, head: -12 }),
+    RH: { p: [-.188, 0, .702], o: [0, 11.2, 90], pole: [0, -.921, .391], sh: SHAPES.fist.slice() },
+    RF: { p: [-.10, 0, -.50], o: [0, 80, 0], pole: [-.05, -.3, 1] },
   },
   serviceArms: {
     sym: true, pel: [0, .50, 0], q: eu(0, 0, 0), sp: SP({ lum: -14, thor: -8, neck: -4, head: -4 }),
@@ -141,22 +160,22 @@ const RAW = {
     RH: { p: [-.17, 0, .45], pole: [-.6, .2, -.7] },
     RF: { p: [-.12, 0, .16], o: [0, 75, 0], pole: [-.1, 0, 1] },
   },
-  humbleCat: {
-    sym: true, pel: [0, .48, -.30], q: eu(0, 128, 0), sp: SP({ lum: -14, thor: -6, neck: 4, head: 6 }),
-    RH: { p: [-.18, 0, .58], pole: [-.7, 0, -.5] },
-    RF: { p: [-.38, 0, -.60], o: [0, 78, 0], pole: [-1, -.3, .3] },
+  humbleCat: {   // knees on the mat, hips up and back, chest sinking between long arms
+    noFit: true, sym: true, pel: [0, .45, -.20], q: eu(0, 133, 0), sp: SP({ lum: -14, thor: -8, neck: -10, head: -8 }),
+    RH: { p: [-.19, 0, .69], pole: [-.4, 1, 0] },
+    RF: { p: [-.15, 0, -.51], o: [0, 80, 0], pole: [-.36, -.93, .2] },
   },
   gluteBridge: {
     sym: true, pel: [0, .36, 0], q: comp(['y', 180], ['x', -120]), sp: SP({ lum: -8, thor: 6, neck: 10, head: 0 }),
     RH: { p: [.28, 0, -.146], o: [180, 0, 0], pole: [.5, .2, 0], sh: soft() },
     RF: { p: [.10, 0, -.52], o: [180, 0, 0], pole: [0, 1, .3] },
   },
-  twistRest: {
-    wing: [0, 0], pel: [0, .17, 0], q: comp(['z', -78], ['y', 180], ['x', -90]), sp: SP({ lum: -2, ly: 39, ty: 39 }),
-    RH: { g: 0, cf: 1, dir: [-1, -.05, 0], ext: .96, pole: [0, 0, -1], palm: [0, 1, 0], wr: 0, sh: rest() },
-    LH: { g: 0, cf: 1, dir: [1, -.05, 0], ext: .96, pole: [0, 0, -1], palm: [0, 1, 0], wr: 0, sh: rest() },
-    RF: { g: 0, cf: 1, dir: [0, -.69, .73], ext: .57, pole: [0, 0, 1], pf: 10 },
-    LF: { g: 0, cf: 1, dir: [0, -.69, .73], ext: .57, pole: [0, 0, 1], pf: 10 },
+  twistRest: {   // knees stacked and resting on the mat to one side, both shoulders down
+    noFit: true, wing: [0, 0], pel: TWIST.pel, q: TWIST.q, sp: SP({ lum: -2, ly: 39, ty: 39 }),
+    RH: { g: 0, cf: 1, dir: [-1, -.05, -.07], ext: .99, pole: [0, 0, -1], palm: [0, 1, 0], wr: 0, sh: rest() },
+    LH: { g: 0, cf: 1, dir: [1, -.05, -.07], ext: .99, pole: [0, 0, -1], palm: [0, 1, 0], wr: 0, sh: rest() },
+    RF: legAt(TWIST.pel, TWIST.q, 'R', [.43, .05, -.31], [.445, .055, .09], { pf: 35, o: [180, 0, 0] }),
+    LF: legAt(TWIST.pel, TWIST.q, 'L', [.40, .14, -.30], [.405, .15, .10], { pf: 35, o: [180, 0, 0] }),
   },
   savasana: {
     wing: [0, 0], sym: true, pel: [0, .10, 0], q: eu(180, -90, 0), sp: SP({ lum: -4, thor: 2 }),
@@ -166,36 +185,39 @@ const RAW = {
 
   // ========== NEW ADVANCED POWER FLOW POSES ==========
   // Bowspring Warrior 1 (right lead)
+  // Bowspring Warrior 1 (right lead): long arms overhead, back leg strong
   warrior1: {
-    pel: [-.04, .52, -.08], q: eu(0, 12, 0), sp: SP({ lum: -16, thor: -12, neck: -6, head: -6 }),
-    RH: arm([.05, .85, .52], [-.18, .15, -.97], { palm: [-1, 0, 0], wr: -18, sh: SHAPES.seed.slice() }),
-    LH: arm([-.05, .85, .52], [.18, .15, -.97], { palm: [1, 0, 0], wr: -18, sh: SHAPES.seed.slice() }),
-    RF: { p: [-.18, 0, .48], o: [-8, 8, 0], pole: [-.25, .1, 1] },
-    LF: { p: [.14, 0, -.58], o: [0, 68, 0], pole: [.15, -.25, 1] },
+    pel: [-.02, .56, -.05], q: eu(0, 8, 0), sp: SP({ lum: -16, thor: -10, neck: -2, head: 2 }),
+    RH: arm([.14, .90, .42], [.06, .93, .36], { palm: [-1, 0, 0], sh: SHAPES.seed.slice() }),
+    LH: arm([-.14, .90, .42], [-.06, .93, .36], { palm: [1, 0, 0], sh: SHAPES.seed.slice() }),
+    RF: { p: [-.13, 0, .44], o: [-6, 0, 0], pole: [-.2, .1, 1] },
+    LF: { p: [.13, 0, -.76], o: [10, 45, 0], pole: [.1, -.15, 1] },
   },
   // Bowspring Warrior 2 (right lead)
+  // Bowspring Warrior 2 (right lead): chest to the side, arms on the horizon, gaze over the front hand
   warrior2: {
-    pel: [0, .55, 0], q: eu(0, 0, 0), sp: SP({ lum: -14, thor: -10, neck: -4, head: -4 }),
-    RH: arm([.92, .05, .38], [-.12, .98, .12], { palm: [0, 1, 0], wr: 4, sh: SHAPES.seed.slice() }),
-    LH: arm([-.92, .05, .38], [.12, .98, .12], { palm: [0, 1, 0], wr: 4, sh: SHAPES.seed.slice() }),
-    RF: { p: [-.22, 0, .52], o: [-12, 12, 0], pole: [-.3, .15, .9] },
-    LF: { p: [.22, 0, -.52], o: [12, -12, 0], pole: [.3, .15, .9] },
+    pel: [0, .52, -.02], q: eu(90, 0, 0), sp: SP({ lum: -12, thor: -8, neck: -2, head: 0, ny: -44, hy: -36 }),
+    RH: arm([1, .04, .10], [1, .04, .10], { palm: [0, -1, 0], sh: SHAPES.seed.slice() }),
+    LH: arm([-1, .04, .10], [-1, .04, .10], { palm: [0, -1, 0], sh: SHAPES.seed.slice() }),
+    RF: { p: [0, 0, .53], o: [0, 0, 0], pole: [.1, .2, 1] },
+    LF: { p: [0, 0, -.815], o: [68, 0, 0], pole: [.6, .2, -.2] },
   },
   // Bowspring Warrior 3 (right lead – balancing)
+  // Bowspring Warrior 3 (right lead, balancing): one long line from fingertips to the back heel
   warrior3: {
-    pel: [-.02, .78, .05], q: eu(0, 85, 0), sp: SP({ lum: -14, thor: -10, neck: -8, head: -8 }),
-    RH: arm([.08, .15, .98], [.04, .12, .99], { palm: [-1, 0, 0], wr: -10, sh: SHAPES.seed.slice() }),
-    LH: arm([-.08, .15, .98], [-.04, .12, .99], { palm: [1, 0, 0], wr: -10, sh: SHAPES.seed.slice() }),
-    RF: { p: [-.08, 0, .05], pole: [-.12, 0, 1] },
-    LF: { g: 0, dir: [.05, .08, -.99], ext: .92, pole: [0, -1, -.15], pf: 18 },
+    pel: [-.03, .89, .02], q: eu(0, 100, 0), sp: SP({ lum: -14, thor: -8, neck: -8, head: -6 }),
+    RH: arm([.13, .98, .12], [.07, .99, .10], { palm: [-1, 0, 0], sh: SHAPES.seed.slice() }),
+    LH: arm([-.13, .98, .12], [-.07, .99, .10], { palm: [1, 0, 0], sh: SHAPES.seed.slice() }),
+    RF: { p: [-.08, 0, .06], pole: [-.1, 0, 1] },
+    LF: { g: 0, dir: [.03, .02, -1], ext: .985, pole: [0, -1, -.1], pf: 20 },
   },
   // Bowspring Pigeon (right lead)
-  pigeon: {
-    pel: [-.06, .38, -.12], q: eu(0, 25, 0), sp: SP({ lum: -12, thor: -8, neck: -4, head: -4 }),
-    RH: arm([.35, -.25, .90], [-.55, .35, .75], { palm: [0, -.6, -.8], sh: SHAPES.seed.slice() }),
-    LH: arm([-.35, -.25, .90], [.55, .35, .75], { palm: [0, -.6, -.8], sh: SHAPES.seed.slice() }),
-    RF: { p: [-.28, 0, .18], o: [25, 55, -15], pole: [-.7, .3, .5] },
-    LF: { p: [.12, 0, -.62], o: [0, 70, 0], pole: [.1, -.3, 1] },
+  pigeon: {   // front shin lies on the mat, back leg long with the top of the foot down, fingertips beside the hips
+    noFit: true, pel: PIGEON.pel, q: PIGEON.q, sp: SP({ lum: -16, thor: -10, neck: -4, head: -4 }),
+    RH: { p: [-.21, 0, .49], pole: [-.4, 0, -1] },
+    LH: { p: [.21, 0, .49], pole: [.4, 0, -1] },
+    RF: legAt(PIGEON.pel, PIGEON.q, 'R', [.07, .055, .15], [-.274, .055, .373], { pf: 50, o: [90, 0, 0] }),
+    LF: legAt(PIGEON.pel, PIGEON.q, 'L', [.09, .05, -.827], [.09, -.2, -.40], { pf: 88, o: [180, 0, 0] }),
   },
   // Enhanced Seed Hands standing for fascia power
   seedPower: {
@@ -204,12 +226,13 @@ const RAW = {
     RF: { p: [-.10, 0, -.40], o: [0, 80, 0], pole: [-.05, -.3, 1] },
   },
   // Deep fascia spiral lunge
+  // Deep fascia spiral lunge: twist toward the front leg, one arm up and back, the other forward
   spiralLunge: {
-    pel: [-.05, .48, -.06], q: eu(0, 18, 0), sp: SP({ lum: -14, thor: -10, neck: -4, head: -4, ly: -18, ty: -32 }),
-    RH: arm([.25, .65, .70], [-.35, .20, -.90], { palm: [-1, 0, 0], wr: -22, sh: SHAPES.seed.slice() }),
-    LH: arm([-.15, .55, .80], [.25, .30, -.90], { palm: [1, 0, 0], wr: -12, sh: SHAPES.seed.slice() }),
-    RF: { p: [-.16, 0, .45], o: [-10, 10, 0], pole: [-.25, .1, 1] },
-    LF: { p: [.12, 0, -.55], o: [0, 66, 0], pole: [.1, -.25, 1] },
+    pel: [-.05, .48, -.06], q: eu(0, 14, 0), sp: SP({ lum: -14, thor: -10, neck: -4, head: -4, ly: -18, ty: -36, ny: -8 }),
+    RH: arm([.45, .88, -.12], [.40, .91, -.10], { palm: [-1, 0, 0], sh: SHAPES.seed.slice() }),
+    LH: arm([-.10, -.22, .97], [-.04, -.10, .99], { palm: [1, 0, 0], sh: SHAPES.seed.slice() }),
+    RF: { p: [-.16, 0, .45], o: [-10, 0, 0], pole: [-.25, .1, 1] },
+    LF: { p: [.12, 0, -.76], o: [0, 58, 0], pole: [.1, -.25, 1] },
   },
 };
 

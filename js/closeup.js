@@ -1,4 +1,6 @@
 // Close-up muscle atlas of the right palm (Seed Hand) and right sole (Hero Foot). Thumb / big toe on the right.
+import { tr, EN } from './lang.js';
+import { CLOSE, CLOSE_LEVELS, CLOSE_INFO } from './content-en.js';
 const st = { part: 'hand', deep: false, sel: null };
 const COL = ['#8a4a55', '#e0453c', '#ff8f1f'], LV = ['ملایم', 'متوسط', 'زیاد'];
 const sp = (x0, y0, x1, y1, w) => { const mx = (x0 + x1) / 2, my = (y0 + y1) / 2; return `M${x0} ${y0}Q${mx - w} ${my} ${x1} ${y1}Q${mx + w} ${my} ${x0} ${y0}Z`; };
@@ -28,23 +30,28 @@ const M = {
   ],
 };
 const INFO = {
-  hand: ['دست بذر', ['مرکز کف دست کمی گود؛ بیخ شست و بیخ انگشت کوچک نرم به هم نزدیک.', 'انگشتان نرم و کمی خم (نه مشت)، شست تکیه‌داده به کنار اشاره.', 'سرانگشتان بیدار؛ تونِ همه‌طرفه از دست تا ساعد و کتف.']],
+  hand: ['دست بذر', ['مرکز کف دست کمی گود؛ بیخ شست و بیخ انگشت کوچک نرم به هم نزدیک.', 'سرانگشت اشاره به شست می‌رسد؛ سه انگشت دیگر پله‌پله جمع‌تر، نرم و بدون فشردن مشت.', 'سرانگشتان بیدار؛ تونِ همه‌طرفه از دست تا ساعد و کتف.']],
   foot: ['پای هیرو', ['وزن بیشتر روی سینه‌ی پا (برآمدگی‌ها و بالشتک انگشتان)، نه افتادن روی پاشنه.', 'قوس‌های طولی و عرضی فعال؛ انگشتان بلند، بدون چنگ.', 'اگر کف پا گرفت، رها کنید و سبک‌تر از نو بسازید.']],
 };
 const HAND_BG = '<path d="M135 115V40M108 110V28M81 115V40M56 125V62M148 200L184 130" stroke="#3a2c33" stroke-width="25" stroke-linecap="round" fill="none"/><path d="M45 122Q100 86 148 108L162 170Q166 215 132 238V258H72V238Q44 215 45 160Z" fill="#3a2c33"/><rect x="72" y="224" width="60" height="11" rx="4" fill="#d9d2c522"/><circle cx="101" cy="166" r="20" fill="#0005" stroke="#4fe3c1" stroke-dasharray="4 4"/>';
 const FOOT_BG = '<path d="M68 90Q110 70 160 86Q170 130 144 170Q132 200 143 228Q140 258 105 258Q68 256 66 222Q64 180 50 130Q46 100 68 90Z" fill="#3a2c33"/>' + [[148, 58, 17, 24], [119, 50, 11, 17], [97, 55, 10, 15], [78, 64, 9, 14], [61, 76, 8, 12]].map(([x, y, a, b]) => `<ellipse cx="${x}" cy="${y}" rx="${a}" ry="${b}" fill="#3a2c33"/>`).join('');
+
+if (EN) {
+  for (const part of ['hand', 'foot']) for (const m of M[part]) [m[3], m[5], m[6]] = CLOSE[part][m[0]];
+  LV.splice(0, 3, ...CLOSE_LEVELS); Object.assign(INFO, CLOSE_INFO);
+}
 
 export function closeupHTML() {
   const list = M[st.part].filter((m) => !!m[1] === st.deep), cur = list.find((m) => m[0] === st.sel) || list[0];
   const btn = (k, v, t, on) => `<button data-${k}="${v}" class="chip ${on ? 'on' : ''}" style="flex:1">${t}</button>`;
   const paths = list.map((m) => `<path data-m="${m[0]}" d="${m[7]}" fill="${COL[m[2]]}" fill-opacity="${m === cur ? 1 : .6}" stroke="${m === cur ? '#fff' : '#ffd9c9'}" stroke-width="${m === cur ? 1.6 : .5}"/>`).join('');
   const [title, cues] = INFO[st.part];
-  return `<div style="display:flex;gap:6px;margin-bottom:6px">${btn('p', 'hand', 'دست بذر', st.part === 'hand')}${btn('p', 'foot', 'پای هیرو', st.part === 'foot')}${btn('d', 0, 'لایه سطحی', !st.deep)}${btn('d', 1, 'لایه عمقی', st.deep)}</div>
-  <div class="card"><svg viewBox="30 0 176 262" style="display:block;width:100%;max-height:38dvh" role="img" aria-label="${title}">${st.part === 'hand' ? HAND_BG : FOOT_BG}${paths}</svg>
-  <div class="kv">نمای کف ${st.part === 'hand' ? 'دست' : 'پای'} راست. روی هر عضله بزنید.</div></div>
-  <div class="card" style="margin-top:8px"><h4>${cur[3]}<span class="tag">${LV[cur[2]]}</span></h4><div class="kv" dir="ltr">${cur[4]}</div><div>${cur[5]}</div><div><b>اصلاح:</b> ${cur[6]}</div></div>
+  return `<div style="display:flex;gap:6px;margin-bottom:6px">${btn('p', 'hand', tr('دست بذر', 'Seed Hand'), st.part === 'hand')}${btn('p', 'foot', tr('پای هیرو', 'Hero Foot'), st.part === 'foot')}${btn('d', 0, tr('لایه سطحی', 'Surface'), !st.deep)}${btn('d', 1, tr('لایه عمقی', 'Deep'), st.deep)}</div>
+  <div class="card"><svg viewBox="30 0 176 262" style="display:block;width:100%;height:auto;max-height:38dvh" role="img" aria-label="${title}">${st.part === 'hand' ? HAND_BG : FOOT_BG}${paths}</svg>
+  <div class="kv">${st.part === 'hand' ? tr('نمای کف دست راست. روی هر عضله بزنید.', 'Right palm. Tap a muscle.') : tr('نمای کف پای راست. روی هر عضله بزنید.', 'Right sole. Tap a muscle.')}</div></div>
+  <div class="card" style="margin-top:8px"><h4>${cur[3]}<span class="tag">${LV[cur[2]]}</span></h4><div class="kv" dir="ltr">${cur[4]}</div><div>${cur[5]}</div><div><b>${tr('اصلاح', 'Correction')}:</b> ${cur[6]}</div></div>
   <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px">${list.map((m) => `<button data-m="${m[0]}" class="chip ${m === cur ? 'on' : ''}" style="padding:5px 9px">${m[3].split(':')[0]}</button>`).join('')}</div>
-  <div class="card" style="margin-top:8px"><b>${title}</b><ul class="cues">${cues.map((c) => `<li>${c}</li>`).join('')}</ul><div class="kv">رنگ‌ها شدت تقریبی آناتومیک‌اند، نه اندازه‌گیری.</div></div>`;
+  <div class="card" style="margin-top:8px"><b>${title}</b><ul class="cues">${cues.map((c) => `<li>${c}</li>`).join('')}</ul><div class="kv">${tr('رنگ‌ها شدت تقریبی آناتومیک‌اند، نه اندازه‌گیری.', 'Colors show approximate anatomical intensity, not a measurement.')}</div></div>`;
 }
 export function closeupClick(e) {
   const t = e.target.closest('[data-p],[data-d],[data-m]'); if (!t) return false;

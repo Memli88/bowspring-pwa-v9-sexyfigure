@@ -17,11 +17,12 @@ export const THUMB = { cmc: [.019, -.005, .026], len: [.038, .030, .025], r: [.0
 // shape = [metacarpal rise, proximal, middle, distal (absolute pitch, deg; + = toward back of hand),
 //          spread, thumb yaw, thumb pitch, thumb curl, grounded 0..1]
 export const SHAPES = {
-  dome: [11, -26, -26, -14, 1.0, 46, -15, -3, 1],   // weight-bearing: pads, knuckles and heel share the load
-  seed: [3, -18, -42, -62, .5, 20, -10, 0, 0],   // soft curl, even tone
-  globe: [2, -14, -32, -46, .9, 44, -34, -8, 0],    // cupped around a ball
-  rest: [0, -16, -34, -48, .6, 34, -18, -10, 0],    // relaxed, palm up
-  soft: [3, -10, -16, -20, .9, 40, -12, -4, 1],     // palm down, resting on the floor
+  dome: [11, -26, -26, -14, 1.0, 46, -15, -3, 1, 0],   // weight-bearing: pads, knuckles and heel share the load
+  seed: [3.5, -40, -87, -120, .27, 7, -14, -17, 0, 3.3],   // fingertips gather to the thumb, curling deeper toward the little finger
+  fist: [3.5, -66, -104, -128, .27, 3.5, -28.1, -15.6, 0, 3.3],   // seed hand closed a little further, as in the forearm photos
+  globe: [2, -14, -32, -46, .9, 44, -34, -8, 0, 0],    // cupped around a ball
+  rest: [0, -16, -34, -48, .6, 34, -18, -10, 0, 0],    // relaxed, palm up
+  soft: [3, -10, -16, -20, .9, 40, -12, -4, 1, 0],     // palm down, resting on the floor
 };
 
 const dirOf = (yaw, pitch) => { const y = yaw * D2R, p = pitch * D2R; return [Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)]; };
@@ -32,9 +33,9 @@ const asinDeg = (v) => Math.asin(clamp(v, -.97, .97)) / D2R;
 
 // joint positions for a shape. chains[f] = [cmc, mcp, pip, dip, tip]; chains[4] = thumb [cmc, mcp, ip, tip]
 export function joints(sh) {
-  const [m, p1, p2, p3, spread, ty, tm, tc, gnd] = sh;
+  const [m, p1, p2, p3, spread, ty, tm, tc, gnd, cas = 0] = sh;   // cas: extra curl per finger toward the little one
   const floor = -HEEL + TIP_R;
-  const chains = FINGERS.map((F) => {
+  const chains = FINGERS.map((F, f) => {
     const metaL = dist(F.cmc, F.mcp), metaYaw = yawOf(F.cmc, F.mcp);
     const mcp = add(F.cmc, dirOf(metaYaw, m), metaL);
     let a = p1;
@@ -43,7 +44,7 @@ export function joints(sh) {
       a = p1 + (asinDeg(s) - p1) * gnd;
     }
     const yaw = F.yaw * spread, c = [F.cmc.slice(), mcp];
-    [a, p2, p3].forEach((p, i) => c.push(add(c[c.length - 1], dirOf(yaw, p), F.len[i])));
+    [a - cas * f, p2 - cas * f * 1.5, p3 - cas * f * 2].forEach((p, i) => c.push(add(c[c.length - 1], dirOf(yaw, p), F.len[i])));
     return c;
   });
   const t = [THUMB.cmc.slice()];

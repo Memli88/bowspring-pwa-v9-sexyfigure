@@ -86,12 +86,13 @@ export function calm(S, key, t) {
 }
 
 const N = 20, cache = new Map();
-export function between(a, b, t, key) {
+export function between(a, b, t, key, via) {   // via: a pose to pass through when a straight blend cannot work
+  const path = (u) => via ? (u < .5 ? raw(a, via, u * 2) : raw(via, b, u * 2 - 1)) : raw(a, b, u);
   if (t >= 1) return b;
   if (t <= 0) return a;
   let fix = cache.get(key);
   if (!fix) {
-    const need_ = Array.from({ length: N + 1 }, (_, i) => (i === 0 || i === N ? [0, 0, 0] : need(raw(a, b, i / N))));
+    const need_ = Array.from({ length: N + 1 }, (_, i) => (i === 0 || i === N ? [0, 0, 0] : need(path(i / N))));
     fix = [0, 1, 2].map((j) => {       // spread each correction over its neighbours so it never pops
       let v = need_.map((n) => n[j]);
       for (let r = 0; r < 4; r++) v = v.map((x, i) => (i === 0 || i === N ? 0 : Math.max(x, (v[i - 1] + v[i + 1]) / 2)));
@@ -100,7 +101,7 @@ export function between(a, b, t, key) {
     cache.set(key, fix);
   }
   const x = t * N, i = Math.floor(x), f = x - i;
-  const r = apply(raw(a, b, t), ...fix.map((v) => v[i] * (1 - f) + v[i + 1] * f));
+  const r = apply(path(t), ...fix.map((v) => v[i] * (1 - f) + v[i + 1] * f));
   onMat(r);
   return r;
 }

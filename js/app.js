@@ -8,8 +8,18 @@ import { POSES, SEQ, BACK, MUSCLE_FA, BAND_FA, SECTIONS, TERMS, DIGDRAG, SAFETY 
 import { closeupHTML, closeupClick } from './closeup.js';
 import { closeItems } from './palm3d.js';
 import { between, settle, calm } from './transition.js';
+import { EN, LANG, tr, num, PCT, setLang } from './lang.js';
 
-const $ = (s) => document.querySelector(s), fa = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
+const $ = (s) => document.querySelector(s), fa = num;
+// static text of index.html: the English version is kept next to each element in data-en / data-en-aria
+if (EN) {
+  document.documentElement.lang = 'en'; document.documentElement.dir = 'ltr'; document.title = 'Bowspring Power Flow';
+  document.querySelectorAll('[data-en]').forEach((e) => e.textContent = e.dataset.en);
+  document.querySelectorAll('[data-en-aria]').forEach((e) => e.setAttribute('aria-label', e.dataset.enAria));
+  $('#bPrev path').setAttribute('d', 'M15 5l-7 7 7 7'); $('#bNext path').setAttribute('d', 'M9 5l7 7-7 7');   // previous points left in a left-to-right layout
+}
+const sideWord = (side) => (side === 'R' ? tr('راست', 'right') : tr('چپ', 'left'));
+const PHASE = { in: tr('دم', 'Inhale'), hold: tr('باندا', 'Bandha'), out: tr('بازدم', 'Exhale') };
 const ease = (t) => t * t * (3 - 2 * t);
 // ---------------- poses ----------------
 const ALL = buildAll();
@@ -21,7 +31,8 @@ function stepData(i) {
   const pose = { ...P, mus, band: c.band.slice() };
   const hand = mirrored ? swapLR(c.hand) : c.hand, foot = mirrored ? swapLR(c.foot) : c.foot;
   const props = st.id === 'savasana' ? [{ pos: [0, .075, -.42] }] : [];
-  return { st, side, c, pose, hand, foot, props, key };
+  const cues = c.cues.map((x) => x.replace(/\{(R|L)\}/g, (_, k) => sideWord(mirrored ? (k === 'R' ? 'L' : 'R') : k)));
+  return { st, side, c, pose, hand, foot, cues, props, key };
 }
 const STEPS = SEQ.map((_, i) => stepData(i));
 for (const d of STEPS) d.pose = settle(d.pose);
@@ -34,7 +45,7 @@ const S0 = { idx: 0, t: 0, playing: false, layers: { skin: true, muscle: true, b
 const A = S0;
 let renderer, fig;
 try { renderer = new Renderer($('#gl')); fig = new Figure(renderer); } catch (e) { $('#noGL').hidden = false; throw e; }
-fig.ready.catch(() => { const n = $('#noGL'); n.textContent = 'مدل بدن بارگذاری نشد؛ یک بار با اینترنت دوباره باز کنید.'; n.hidden = false; });
+fig.ready.catch(() => { const n = $('#noGL'); n.textContent = tr('مدل بدن بارگذاری نشد؛ یک بار با اینترنت دوباره باز کنید.', 'The body model did not load. Open the app once more while online.'); n.hidden = false; });
 // ---------------- audio ----------------
 let ac = null;
 function chime(f = 528, len = 3, vol = .08) {
@@ -65,27 +76,29 @@ const cam = { yaw: 38, pit: 14, dist: 3, target: [0, .5, 0], fov: .62, zoom: 1, 
 // ---------------- timeline ----------------
 function currentPose(now) {
   const s = STEPS[A.idx], prev = A.idx > 0 ? STEPS[A.idx - 1] : s;
-  if (A.t < TRANS && A.idx > 0 || (A.idx === 0 && A.t < 1.5)) { return A.idx === 0 ? s.pose : between(prev.pose, s.pose, clamp(A.t / TRANS, 0, 1), A.idx); }
+  if (A.t < TRANS && A.idx > 0 || (A.idx === 0 && A.t < 1.5)) { const via = s.st.id === 'pigeon' && prev.st.id === 'pigeon' ? STEPS.find((d) => d.st.id === 'seedKata').pose : null;   // change legs through all fours
+    return A.idx === 0 ? s.pose : between(prev.pose, s.pose, clamp(A.t / TRANS, 0, 1), A.idx, via); }
   return s.pose;
 }
 function breathAt(s, tt) {
   const [i, h, o] = s.c.breath || [4, 2, 4], cyc = i + h + o, u = tt % cyc;
   let b, ph, left;
-  if (u < i) { b = ease(u / i); ph = 'دم'; left = i - u; } else if (u < i + h) { b = 1; ph = h ? 'باندا' : 'دم'; left = i + h - u; } else { b = 1 - ease((u - i - h) / o); ph = 'بازدم'; left = cyc - u; }
+  if (u < i) { b = ease(u / i); ph = 'in'; left = i - u; } else if (u < i + h) { b = 1; ph = h ? 'hold' : 'in'; left = i + h - u; } else { b = 1 - ease((u - i - h) / o); ph = 'out'; left = cyc - u; }
   return { b, ph, left, hold: u >= i && u < i + h, cyc, u };
 }
 let lastPhase = '', clock = 0;
-function go(i, keep) { A.idx = clamp(i, 0, STEPS.length - 1); A.t = 0; clock = 0; lastPhase = ''; ui(); if (!keep) chime(528 + (A.idx % 3) * 44, 3.5, .07); }
-function setPlay(p) { A.playing = p; $('#icPlay').hidden = p; $('#icPause').hidden = !p; wake(p); if (p) chime(396, 4, .06); $('#isTxt').textContent = p ? 'در حال اجرا' : 'مکث'; }
+function go(i, keep) { A.idx = clamp(i, 0, STEPS.length - 1); A.preview = !A.playing; A.t = 0; clock = 0; lastPhase = ''; ui(); if (!keep) chime(528 + (A.idx % 3) * 44, 3.5, .07); }
+function setPlay(p) { A.playing = p; $('#icPlay').hidden = p; $('#icPause').hidden = !p; wake(p); if (p) chime(396, 4, .06); $('#isTxt').textContent = p ? tr('در حال اجرا', 'Playing') : tr('مکث', 'Paused'); }
 // ---------------- UI ----------------
 const arrow = (v) => (v > 0 ? '+' : '') + fa(Math.round(v));
-function ankleTxt(a) { return Math.abs(a) < 7 ? 'خنثی (۹۰°)' : a > 0 ? `پلانتارفلکشن ${fa(Math.round(a))}°` : `دورسی‌فلکشن ${fa(Math.round(-a))}°`; }
-function wristTxt(a) { return Math.abs(a) < 7 ? 'خنثی' : a > 0 ? `اکستنشن ${fa(Math.round(a))}°` : `فلکشن ${fa(Math.round(-a))}°`; }
+function ankleTxt(a) { return Math.abs(a) < 7 ? tr('خنثی (۹۰°)', 'neutral (90°)') : a > 0 ? `${tr('پلانتارفلکشن', 'plantarflexion')} ${fa(Math.round(a))}°` : `${tr('دورسی‌فلکشن', 'dorsiflexion')} ${fa(Math.round(-a))}°`; }
+function wristTxt(a) { return Math.abs(a) < 7 ? tr('خنثی', 'neutral') : a > 0 ? `${tr('اکستنشن', 'extension')} ${fa(Math.round(a))}°` : `${tr('فلکشن', 'flexion')} ${fa(Math.round(-a))}°`; }
 let lastSolve = null;
 function ui() {
-  const d = STEPS[A.idx], c = d.c; $('#tFa').textContent = c.fa.replace(/\s*\([^)]*\)/g, '') + (d.st.side ? (d.side === 'R' ? ' · سمت راست' : ' · سمت چپ') : ''); $('#tEn').textContent = c.en;
+  const d = STEPS[A.idx], c = d.c; $('#tFa').textContent = EN ? c.en.replace(/\s*\([^)]*\)/g, '') : c.fa.replace(/\s*\([^)]*\)/g, '') + (d.st.side ? (d.side === 'R' ? ' · سمت راست' : ' · سمت چپ') : '');
+  $('#tEn').textContent = EN ? (d.st.side ? (d.side === 'R' ? 'Right side' : 'Left side') : '') : c.en;
   $('#stepNo').textContent = fa(A.idx + 1) + '/' + fa(STEPS.length); $('#secName').textContent = SECTIONS[c.sec];
-  $('#dsum').textContent = '≈ ' + fa(Math.round(STEPS.reduce((a, _, i) => a + stepDur(i), 0) / 60)) + ' دقیقه';
+  $('#dsum').textContent = '≈ ' + fa(Math.round(STEPS.reduce((a, _, i) => a + stepDur(i), 0) / 60)) + tr(' دقیقه', ' min');
   [...$('#dlist').children].forEach((li) => li.classList.toggle('cur', +li.dataset.i === A.idx));
   panel(true);
 }
@@ -93,48 +106,49 @@ function panel(force) {
   const d = STEPS[A.idx], c = d.c, S = lastSolve; if (!S) return;
   const el = $('#panel'); let h = '';
   if (A.tab === 'limbs') {
-    const L = [['H', 'R', 'دست راست', d.hand.R], ['H', 'L', 'دست چپ', d.hand.L], ['F', 'R', 'پای راست', d.foot.R], ['F', 'L', 'پای چپ', d.foot.L]];
+    const L = [['H', 'R', tr('دست راست', 'Right hand'), d.hand.R], ['H', 'L', tr('دست چپ', 'Left hand'), d.hand.L], ['F', 'R', tr('پای راست', 'Right foot'), d.foot.R], ['F', 'L', tr('پای چپ', 'Left foot'), d.foot.L]];
     h = '<div class="grid">' + L.map(([g, k, nm, note]) => {
       const on = S.contact[g + k], ang = S.ang[g + k];
-      const joint = g === 'H' ? `مچ دست: <b>${wristTxt(ang.wrist)}</b>` : `مچ پا: <b>${ankleTxt(ang.ankle)}</b>`;
-      const bend = g === 'H' ? `آرنج: <b>${fa(Math.round(ang.elbow))}°</b>` : `زانو: <b>${fa(Math.round(ang.knee))}°</b>`;
-      return `<div class="card"><h4>${nm}<span class="tag ${on ? '' : 'air'}">${on ? 'روی زمین' : 'در هوا'}</span></h4><div class="kv">${joint}</div><div class="kv">${bend}</div><div>${note}</div></div>`;
+      const joint = g === 'H' ? `${tr('مچ دست', 'Wrist')}: <b>${wristTxt(ang.wrist)}</b>` : `${tr('مچ پا', 'Ankle')}: <b>${ankleTxt(ang.ankle)}</b>`;
+      const bend = g === 'H' ? `${tr('آرنج', 'Elbow')}: <b>${fa(Math.round(ang.elbow))}°</b>` : `${tr('زانو', 'Knee')}: <b>${fa(Math.round(ang.knee))}°</b>`;
+      return `<div class="card"><h4>${nm}<span class="tag ${on ? '' : 'air'}">${on ? tr('روی زمین', 'On floor') : tr('در هوا', 'In air')}</span></h4><div class="kv">${joint}</div><div class="kv">${bend}</div><div>${note}</div></div>`;
     }).join('') + '</div>';
   } else if (A.tab === 'back') {
     const b = BACK[c.back];
-    h = `<div class="card"><h4><span><span class="bk">${b.fa}</span><span class="kv">${b.en} Back</span></h4><div>${b.d}</div></div><div class="grid" style="margin-top:8px"><div class="card"><div class="kv">قوس کمر (+ = آنتاک): <b>${arrow(S.ang.lumbarExt)}°</b></div><div class="kv">قوس سینه‌ای: <b>${arrow(S.ang.thoracicExt)}°</b></div></div><div class="card"><div class="kv">خم جانبی: <b>${arrow(S.ang.sideBend)}°</b></div><div class="kv">پیچش ستون: <b>${arrow(S.ang.twist)}°</b></div></div></div>
-    <div class="card" style="margin-top:8px"><b>راهنمای انواع کمر</b><br>${Object.values(BACK).map((x) => `<span class="bk">${x.fa}</span>${x.d}`).join('<br>')}</div>`;
+    const bn = (x) => (EN ? x.en : x.fa);
+    h = `<div class="card"><h4><span><span class="bk">${bn(b)}</span><span class="kv">${tr(b.en + ' Back', 'Back shape')}</span></h4><div>${b.d}</div></div><div class="grid" style="margin-top:8px"><div class="card"><div class="kv">${tr('قوس کمر (+ = آنتاک)', 'Lumbar curve (+ = untucked)')}: <b>${arrow(S.ang.lumbarExt)}°</b></div><div class="kv">${tr('قوس سینه‌ای', 'Thoracic curve')}: <b>${arrow(S.ang.thoracicExt)}°</b></div></div><div class="card"><div class="kv">${tr('خم جانبی', 'Side bend')}: <b>${arrow(S.ang.sideBend)}°</b></div><div class="kv">${tr('پیچش ستون', 'Spinal twist')}: <b>${arrow(S.ang.twist)}°</b></div></div></div>
+    <div class="card" style="margin-top:8px"><b>${tr('راهنمای انواع کمر', 'Back shapes')}</b><br>${Object.values(BACK).map((x) => `<span class="bk">${bn(x)}</span>${x.d}`).join('<br>')}</div>`;
   } else if (A.tab === 'mus') {
     const m = d.pose.mus, rows = MUSCLE_IDS.map((id) => [id, Math.max(m[id][0], m[id][1]), m[id]]).sort((a, b) => b[1] - a[1]).slice(0, 9);
-    h = '<div class="card">' + rows.map(([id, v, rl]) => `<div class="mrow"><span>${MUSCLE_FA[id]}</span><span class="kv">${rl[0] === rl[1] ? fa(Math.round(v * 100)) + '٪' : 'ر ' + fa(Math.round(rl[0] * 100)) + ' · چ ' + fa(Math.round(rl[1] * 100)) + '٪'}</span></div><div class="bar"><i style="width:${Math.round(v * 100)}%"></i></div>`).join('') + '</div>' +
-      `<div class="card" style="margin-top:8px"><b>باندا‌ها</b>` + d.pose.band.map((v, i) => `<div class="mrow"><span>${BAND_FA[i]}</span><span class="kv">${fa(Math.round(v * 100))}٪</span></div><div class="bar"><i style="width:${Math.round(v * 100)}%"></i></div>`).join('') + '</div>';
+    h = '<div class="card">' + rows.map(([id, v, rl]) => `<div class="mrow"><span>${MUSCLE_FA[id]}</span><span class="kv">${rl[0] === rl[1] ? fa(Math.round(v * 100)) + PCT : tr('ر ', 'R ') + fa(Math.round(rl[0] * 100)) + tr(' · چ ', ' · L ') + fa(Math.round(rl[1] * 100)) + PCT}</span></div><div class="bar"><i style="width:${Math.round(v * 100)}%"></i></div>`).join('') + '</div>' +
+      `<div class="card" style="margin-top:8px"><b>${tr('باندا‌ها', 'Bandhas')}</b>` + d.pose.band.map((v, i) => `<div class="mrow"><span>${BAND_FA[i]}</span><span class="kv">${fa(Math.round(v * 100))}${PCT}</span></div><div class="bar"><i style="width:${Math.round(v * 100)}%"></i></div>`).join('') + '</div>';
   } else if (A.tab === 'palm') h = closeupHTML();
-  else h = (['R', 'L'].some((k) => S.contact['H' + k]) && !['gluteBridge', 'savasana', 'twistRest'].includes(d.st.id) ? `<div class="card safety">${SAFETY}</div>` : '') + '<div class="card"><ul class="cues">' + (DIGDRAG.includes(d.st.id) ? [...c.cues, 'دیگ–درگ: پنجه را پایین و جلو فشار دهید و هم‌زمان، بدون سُر خوردن، به عقب بکشید.'] : c.cues).map((x) => `<li>${x}</li>`).join('') + `</ul><div class="kv" style="margin-top:6px">ریتم تنفس: <b>${(c.breath || [4, 2, 4]).map(fa).join(' - ')}</b></div></div><div class="card" style="margin-top:8px"><b>اصطلاحات</b>${TERMS.map(([n, t]) => `<p><b>${n}:</b> ${t}</p>`).join('')}</div>`;
+  else h = (['R', 'L'].some((k) => S.contact['H' + k]) && !['gluteBridge', 'savasana', 'twistRest'].includes(d.st.id) ? `<div class="card safety">${SAFETY}</div>` : '') + '<div class="card"><ul class="cues">' + (DIGDRAG.includes(d.st.id) ? [...d.cues, tr('دیگ–درگ: پنجه را پایین و جلو فشار دهید و هم‌زمان، بدون سُر خوردن، به عقب بکشید.', 'Dig-Drag: press the forefoot down and forward while pulling back, without sliding.')] : d.cues).map((x) => `<li>${x}</li>`).join('') + `</ul><div class="kv" style="margin-top:6px">${tr('ریتم تنفس', 'Breath rhythm (in - hold - out)')}: <b>${(c.breath || [4, 2, 4]).map(fa).join(' - ')}</b></div></div><div class="card" style="margin-top:8px"><b>${tr('اصطلاحات', 'Glossary')}</b>${TERMS.map(([n, t]) => `<p><b>${n}:</b> ${t}</p>`).join('')}</div>`;
   if (force || el.dataset.k !== A.tab + A.idx) { el.innerHTML = h; el.dataset.k = A.tab + A.idx; } else el.innerHTML = h;
 }
 const hud = document.createElement('div'); hud.id = 'hud'; document.body.appendChild(hud);
-$('#layers').insertAdjacentHTML('beforeend', '<button class="chip" id="bFocus">زوم دست</button>');
-$('#bFocus').onclick = (e) => { A.focus = ((A.focus || 0) + 1) % 4; e.currentTarget.textContent = ['زوم دست', 'زوم پا', 'زوم باندا', 'کل بدن'][A.focus]; };
-const tags = [['مولا', '#59ff8c'], ['اودیانا', '#33f2ff'], ['گلوی باز', '#a894ff']].map(([n, c]) => { const e = document.createElement('div'); e.className = 'btag'; e.textContent = n; e.style.color = c; e.hidden = true; document.body.appendChild(e); return e; });
-const lab = document.createElement('div'); lab.id = 'clab'; lab.hidden = true; lab.innerHTML = '<span>تاکو</span><span>هیرو</span>'; document.body.appendChild(lab);
+$('#layers').insertAdjacentHTML('beforeend', '<button class="chip" id="bFocus">' + tr('زوم دست', 'Hand zoom') + '</button>');
+$('#bFocus').onclick = (e) => { A.focus = ((A.focus || 0) + 1) % 4; e.currentTarget.textContent = tr(['زوم دست', 'زوم پا', 'زوم باندا', 'کل بدن'], ['Hand zoom', 'Foot zoom', 'Bandha zoom', 'Full body'])[A.focus]; };
+const tags = [[tr('مولا', 'Mula'), '#59ff8c'], [tr('اودیانا', 'Uddiyana'), '#33f2ff'], [tr('گلوی باز', 'Open throat'), '#a894ff']].map(([n, c]) => { const e = document.createElement('div'); e.className = 'btag'; e.textContent = n; e.style.color = c; e.hidden = true; document.body.appendChild(e); return e; });
+const lab = document.createElement('div'); lab.id = 'clab'; lab.hidden = true; lab.innerHTML = `<span>${tr('تاکو', 'Taco')}</span><span>${tr('هیرو', 'Hero')}</span>`; document.body.appendChild(lab);
 ['hand', 'foot'].forEach((part) => {
-  const b = document.createElement('button'); b.className = 'chip'; b.dataset.c = part; b.textContent = part === 'hand' ? 'کف دست ۳D' : 'کف پا ۳D'; $('#layers').appendChild(b);
+  const b = document.createElement('button'); b.className = 'chip'; b.dataset.c = part; b.textContent = part === 'hand' ? tr('کف دست ۳D', '3D palm') : tr('کف پا ۳D', '3D sole'); $('#layers').appendChild(b);
   b.onclick = () => {
     A.close = A.close === part ? null : part; lab.hidden = !A.close; document.body.classList.toggle('close', !!A.close);
     cam.yaw = A.close ? 0 : 38; cam.pit = A.close ? 0 : 14; cam.zoom = 1;
     document.querySelectorAll('[data-c]').forEach((x) => x.classList.toggle('on', x.dataset.c === A.close));
   };
 });
-const ub = document.createElement('button'); ub.className = 'chip'; ub.textContent = 'از زیر'; $('#layers').appendChild(ub);
+const ub = document.createElement('button'); ub.className = 'chip'; ub.textContent = tr('از زیر', 'From below'); $('#layers').appendChild(ub);
 ub.onclick = () => { A.under = !A.under; ub.classList.toggle('on', A.under); cam.pit = A.under ? -60 : 14; };
 // drawer
-$('#dset').insertAdjacentHTML('beforeend', `<label>مدت <select id="optLen"><option value="15">۱۵ دقیقه</option><option value="full">کامل (حدود ${fa(Math.round((HOLD + TRANS * STEPS.length) / 60))} دقیقه)</option></select></label>`);
+$('#dset').insertAdjacentHTML('beforeend', `<label>${tr('مدت', 'Length')} <select id="optLen"><option value="15">${tr('۱۵ دقیقه', '15 min')}</option><option value="full">${tr('کامل (حدود', 'Full (about')} ${fa(Math.round((HOLD + TRANS * STEPS.length) / 60))} ${tr('دقیقه', 'min')})</option></select></label>`);
 $('#optLen').onchange = (e) => { K = e.target.value === '15' ? (900 - TRANS * STEPS.length) / HOLD : 1; go(0, true); };
 {
   const ol = $('#dlist'); let sec = '';
   STEPS.forEach((d, i) => {
     if (d.c.sec !== sec) { sec = d.c.sec; ol.insertAdjacentHTML('beforeend', `<li class="sec">${SECTIONS[sec]}</li>`); }
-    ol.insertAdjacentHTML('beforeend', `<li data-i="${i}"><span class="n">${fa(i + 1)}</span><span>${d.c.fa}${d.st.side ? (d.side === 'R' ? ' (راست)' : ' (چپ)') : ''}</span><span class="s">${fa(Math.round(stepDur(i)))}ث</span></li>`);
+    ol.insertAdjacentHTML('beforeend', `<li data-i="${i}"><span class="n">${fa(i + 1)}</span><span>${EN ? d.c.en : d.c.fa}${d.st.side ? ` (${sideWord(d.side)})` : ''}</span><span class="s">${fa(Math.round(stepDur(i)))}${tr('ث', 's')}</span></li>`);
   });
   ol.addEventListener('click', (e) => { const li = e.target.closest('li[data-i]'); if (li) { $('#drawer').hidden = true; go(+li.dataset.i); } });
   $('#btnMenu').onclick = () => { $('#drawer').hidden = false; ol.querySelector('.cur')?.scrollIntoView({ block: 'center' }); };
@@ -146,7 +160,7 @@ function wristNote() {
   if (warned) return; warned = true;
   try { if (localStorage.getItem('wristNote')) return; localStorage.setItem('wristNote', '1'); } catch (e) { }
   const t = document.createElement('div'); t.id = 'toast';
-  t.textContent = 'پیش از تکیه روی دست‌ها مچ‌ها را گرم کنید. درد یا بی‌حسی یعنی توقف.';
+  t.textContent = tr('پیش از تکیه روی دست‌ها مچ‌ها را گرم کنید. درد یا بی‌حسی یعنی توقف.', 'Warm up your wrists before putting weight on your hands. Pain or numbness means stop.');
   document.body.appendChild(t); t.onclick = () => t.remove(); setTimeout(() => t.remove(), 9000);
 }
 $('#bPlay').onclick = () => { if (!A.playing) wristNote(); setPlay(!A.playing); }; $('#bNext').onclick = () => go(A.idx + 1); $('#bPrev').onclick = () => go(A.idx - 1);
@@ -176,9 +190,10 @@ try { makeIcon(); } catch (e) { }
 let prevT = performance.now(), fpsAcc = 0;
 function frame(now) {
   const dt = Math.min(.05, (now - prevT) / 1000); prevT = now; fpsAcc += dt;
+  if (!A.playing && A.preview && A.t < TRANS) A.t = Math.min(TRANS, A.t + dt);   // browsing while paused still moves into the chosen pose
   if (A.playing) {
     A.t += dt; clock += dt;
-    if (A.t >= stepDur(A.idx)) { if (A.idx < STEPS.length - 1 && A.auto) go(A.idx + 1); else if (A.idx >= STEPS.length - 1) { setPlay(false); $('#isTxt').textContent = 'پایان'; } else A.t = stepDur(A.idx) - .01; }
+    if (A.t >= stepDur(A.idx)) { if (A.idx < STEPS.length - 1 && A.auto) go(A.idx + 1); else if (A.idx >= STEPS.length - 1) { setPlay(false); $('#isTxt').textContent = tr('پایان', 'Done'); } else A.t = stepDur(A.idx) - .01; }
   }
   const d = STEPS[A.idx], P = { ...currentPose(now) }; let S = calm(solve(P), A.idx, A.t / TRANS); lastSolve = S;
   if (d.st.id === 'wristPrep') {   // slow wrist circles with a soft curl and release of the fingers
@@ -194,11 +209,11 @@ function frame(now) {
   fig.dd = DIGDRAG.includes(d.st.id) ? { dig: env(cyc), drag: env(cyc - 2), w(id) { const i = CH[id]; return i === undefined ? 0 : i < 2 ? env(cyc - (1 - i) * .15) : env(cyc - 2 - (i - 2) * .16); } } : null;
   fig.focus = A.focus;
   if (fig.dd) { const f = Q.rot(P.pq, [0, 0, 1]), z = fig.dd.dig - fig.dd.drag; P.pel = [P.pel[0] + f[0] * z * .022, P.pel[1] - z * .016, P.pel[2] + f[2] * z * .022, ...P.pel.slice(3)]; S = solve(P); lastSolve = S; }
-  const ex = br.ph === 'بازدم', str = (i) => .55 + .45 * Math.min(1, band[i]);
+  const ex = br.ph === 'out', str = (i) => .55 + .45 * Math.min(1, band[i]);
   fig.bandNow = [(ex || br.hold ? 1 : .4) * str(0), (ex ? 1 : .12) * str(1), (br.hold && !ex ? 1 : .12) * str(2)];
   if (Math.floor(now / 200) !== frame.h) { frame.h = Math.floor(now / 200);
     const top = MUSCLE_IDS.map((id) => { let v = Math.max(...mus[id]); if (fig.dd) v = Math.min(1, v * .7 + .55 * fig.dd.w(id)); return [id, v]; }).sort((a, b) => b[1] - a[1]).slice(0, 4);
-    hud.innerHTML = (fig.dd ? `<b>${cyc < 2 ? 'دیگ: پنجه پایین و جلو' : 'درگ: کشش به عقب و بالا'}</b>` : '') + top.map(([id, v]) => `<div>${MUSCLE_FA[id]} ${fa(Math.round(v * 100))}٪<i style="width:${v * 90}px;background:rgb(${actColor(v).map((x) => Math.round(x * 255))})"></i></div>`).join('') + ['گلوی باز', 'اودیانا (دنده‌ها بالا)', 'مولا (کف لگن)'].map((n, i) => `<div style="opacity:${fig.bandNow[2 - i] > .5 ? 1 : .35}">${fig.bandNow[2 - i] > .5 ? '●' : '○'} ${n}</div>`).join(''); }
+    hud.innerHTML = (fig.dd ? `<b>${cyc < 2 ? tr('دیگ: پنجه پایین و جلو', 'Dig: forefoot down and forward') : tr('درگ: کشش به عقب و بالا', 'Drag: pull back and up')}</b>` : '') + top.map(([id, v]) => `<div>${MUSCLE_FA[id]} ${fa(Math.round(v * 100))}${PCT}<i style="width:${v * 90}px;background:rgb(${actColor(v).map((x) => Math.round(x * 255))})"></i></div>`).join('') + tr(['گلوی باز', 'اودیانا (دنده‌ها بالا)', 'مولا (کف لگن)'], ['Open throat', 'Uddiyana (ribs up)', 'Mula (pelvic floor)']).map((n, i) => `<div style="opacity:${fig.bandNow[2 - i] > .5 ? 1 : .35}">${fig.bandNow[2 - i] > .5 ? '●' : '○'} ${n}</div>`).join(''); }
   const o = fig.update(S, { layers: A.layers, breath: br.b, t: now / 1000, mus, band, P, props: d.props, hold: br.hold, form: d.c.back, under: A.under });
   // camera framing
   const b = boundsOf(S), ctr = V.scale(V.add(b.lo, b.hi), .5), ext = V.sub(b.hi, b.lo);
@@ -219,17 +234,35 @@ function frame(now) {
     renderer.render({ eye: [tg[0], tg[1], d], target: tg, fov: cam.fov }, closeItems(fig, A.close, cam.yaw, cam.pit), (o.sprites.clear(), o.sprites), { shadows: false, lightDir: [-.45, -.5, -.75], mus: o.mus });
   } else renderer.render({ eye, target: cam.target, fov: cam.fov }, o.items, o.sprites, { shadows: true, lightDir: [-.45, -.85, -.55], shadowAlpha: .3, mus: o.mus });
   // breath ring
-  const rp = $('#rp'); rp.style.strokeDashoffset = 276.46 * (1 - br.b); $('#rPhase').textContent = br.ph; $('#rCount').textContent = fa(Math.ceil(br.left));
-  const bc = br.hold ? '#b9a6ff' : br.ph === 'بازدم' ? '#7aa8ff' : '#4fe3c1'; rp.style.stroke = bc; $('#isDot').style.background = bc;
-  if (A.playing && br.ph !== lastPhase) { lastPhase = br.ph; chime(br.ph === 'بازدم' ? 330 : br.hold ? 495 : 440, 1.6, .03); }
-  const rem = Math.max(0, stepDur(A.idx) - A.t); $('#timeLeft').textContent = fa(Math.ceil(rem)) + ' ثانیه';
+  const rp = $('#rp'); rp.style.strokeDashoffset = 276.46 * (1 - br.b); $('#rPhase').textContent = PHASE[br.ph]; $('#rCount').textContent = fa(Math.ceil(br.left));
+  const bc = br.hold ? '#b9a6ff' : br.ph === 'out' ? '#7aa8ff' : '#4fe3c1'; rp.style.stroke = bc; $('#isDot').style.background = bc;
+  if (A.playing && br.ph !== lastPhase) { lastPhase = br.ph; chime(br.ph === 'out' ? 330 : br.hold ? 495 : 440, 1.6, .03); }
+  const rem = Math.max(0, stepDur(A.idx) - A.t); $('#timeLeft').textContent = fa(Math.ceil(rem)) + tr(' ثانیه', ' sec');
   const total = STEPS.reduce((a, _, i) => a + stepDur(i), 0), done = STEPS.slice(0, A.idx).reduce((a, _, i) => a + stepDur(i), 0) + A.t; $('#barFill').style.width = (100 * done / total) + '%';
   $('#isTime').textContent = Math.floor(done / 60) + ':' + String(Math.floor(done % 60)).padStart(2, '0');
   if (Math.floor(now / 500) !== frame.k) { frame.k = Math.floor(now / 500); if (A.sheetOpen && (A.tab === 'limbs' || A.tab === 'back' || A.tab === 'mus')) panel(false); }
   requestAnimationFrame(frame);
 }
+// language switch: keep the current place across the reload
+document.querySelectorAll('[data-lang]').forEach((b) => {
+  b.classList.toggle('on', b.dataset.lang === LANG); b.setAttribute('aria-pressed', String(b.dataset.lang === LANG));
+  b.onclick = () => {
+    if (b.dataset.lang === LANG || !setLang(b.dataset.lang)) return;
+    try { sessionStorage.setItem('resume', JSON.stringify({ idx: A.idx, tab: A.tab, open: A.sheetOpen, len: $('#optLen').value, sound: A.sound, auto: A.auto })); } catch (e) { }
+    location.reload();
+  };
+});
 // first draw: panel needs a solve
 lastSolve = solve(STEPS[0].pose); ui(); A.t = 1.5;
+try {
+  const r = JSON.parse(sessionStorage.getItem('resume')); sessionStorage.removeItem('resume');
+  if (r) {
+    if (r.len === 'full') { $('#optLen').value = r.len; K = 1; }
+    A.sound = $('#optSound').checked = r.sound; A.auto = $('#optAuto').checked = r.auto;
+    A.idx = clamp(r.idx, 0, STEPS.length - 1); A.t = A.idx ? TRANS : 1.5;
+    $(`#tabs [data-t="${r.tab}"]`).click(); if (r.open) $('#grab').click(); ui();
+  }
+} catch (e) { }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
 requestAnimationFrame(frame);
 window.__app = { go, setPlay, A, STEPS, cam };
